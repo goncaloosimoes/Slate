@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import SlateCore
 
 public struct SettingsView: View {
@@ -503,6 +504,9 @@ private struct DataSettingsPane: View {
     @State private var info: LibraryInfo?
     @State private var verification: VerificationState = .idle
     @State private var didCopyPath = false
+    @State private var pendingRestoreURL: URL?
+    @State private var showRestoreMode = false
+    @State private var dataStatus: String?
 
     private enum VerificationState: Equatable {
         case idle
@@ -553,6 +557,51 @@ private struct DataSettingsPane: View {
                 }
             }
 
+            SettingsSection("Backup & Portability", subtitle: "Everything, including attachment files, travels in a single portable archive.") {
+                SettingsRow(
+                    "Export backup",
+                    subtitle: "A JSON archive with tasks, notes, projects, smart views and attachments.",
+                    systemImage: "arrow.down.doc"
+                ) {
+                    SlateButton("Export…", kind: .secondary, isSmall: true) {
+                        exportBackup()
+                    }
+                    .disabled(workspace == nil)
+                }
+
+                SettingsRow(
+                    "Restore backup",
+                    subtitle: "Merge a backup into this library or replace everything.",
+                    systemImage: "arrow.up.doc",
+                    showsTopDivider: true
+                ) {
+                    SlateButton("Restore…", kind: .secondary, isSmall: true) {
+                        chooseRestoreFile()
+                    }
+                    .disabled(workspace == nil)
+                }
+
+                SettingsRow(
+                    "Export notes",
+                    subtitle: "Write every note as a Markdown file into a folder.",
+                    systemImage: "text.badge.arrow.up",
+                    showsTopDivider: true
+                ) {
+                    SlateButton("Export…", kind: .secondary, isSmall: true) {
+                        exportMarkdownNotes()
+                    }
+                    .disabled(workspace == nil)
+                }
+
+                if let dataStatus {
+                    Text(dataStatus)
+                        .font(SlateFont.caption)
+                        .foregroundStyle(theme.palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, SlateSpacing.xs)
+                }
+            }
+
             SettingsSection("Maintenance", subtitle: "Quick checks operate only on your local library.") {
                 SettingsRow(
                     "Library integrity",
@@ -572,6 +621,19 @@ private struct DataSettingsPane: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear(perform: refreshInfo)
+        .confirmationDialog(
+            "Restore Backup",
+            isPresented: $showRestoreMode,
+            titleVisibility: .visible
+        ) {
+            Button("Merge with Current Library") { restore(mode: .merge) }
+            Button("Replace Current Library", role: .destructive) { restore(mode: .replace) }
+            Button("Cancel", role: .cancel) {
+                pendingRestoreURL = nil
+            }
+        } message: {
+            Text("Merging keeps existing items and overwrites matching identifiers. Replacing deletes the current library first.")
+        }
     }
 
     private var attachmentSubtitle: String {
@@ -613,6 +675,66 @@ private struct DataSettingsPane: View {
         let result = workspace.verifyDatabase()
         withAnimation(SlateMotion.content) {
             verification = result.lowercased() == "ok" ? .healthy : .failed(result)
+        }
+    }
+
+    private func exportBackup() {
+        guard let workspace else { return }
+        let panel = NSSavePanel()
+        panel.title = "Export \(AppBrand.name) Backup"
+        panel.nameFieldStringValue = "Slate Backup \(Date.now.formatted(.dateTime.year().month().day())).json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try workspace.exportBackupData()
+            try data.write(to: url, options: .atomic)
+            dataStatus = "Backup saved to \(url.lastPathComponent) (\(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)))."
+        } catch {
+            dataStatus = "Could not export backup: \(error.localizedDescription)"
+        }
+    }
+
+    private func chooseRestoreFile() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a \(AppBrand.name) Backup"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        pendingRestoreURL = url
+        showRestoreMode = true
+    }
+
+    private func restore(mode: BackupRestoreMode) {
+        guard let workspace, let url = pendingRestoreURL else { return }
+        defer { pendingRestoreURL = nil }
+        do {
+            let data = try Data(contentsOf: url)
+            try workspace.restoreBackup(from: data, mode: mode)
+            dataStatus = mode == .merge
+                ? "Merged \(url.lastPathComponent) into this library."
+                : "Replaced this library with \(url.lastPathComponent)."
+            refreshInfo()
+        } catch {
+            dataStatus = "Could not restore backup: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportMarkdownNotes() {
+        guard let workspace else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Choose a Folder for Markdown Notes"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export Here"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let count = try workspace.exportMarkdownNotes(to: url)
+            dataStatus = "Exported \(count) \(count == 1 ? "note" : "notes") to \(url.lastPathComponent)."
+        } catch {
+            dataStatus = "Could not export notes: \(error.localizedDescription)"
         }
     }
 }

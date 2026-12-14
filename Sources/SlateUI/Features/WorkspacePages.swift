@@ -409,6 +409,7 @@ struct AllTasksView: View {
     @State private var priorityFilter: TaskPriority? = nil
     @State private var selectedTagID: UUID? = nil
     @State private var sortOrder: SortMode = .smart
+    @State private var selection = TaskBulkSelection()
 
     enum StatusFilter: String, CaseIterable, Identifiable {
         case open = "Open"
@@ -559,19 +560,36 @@ struct AllTasksView: View {
                         selectedTagID = nil
                     }
                 } else {
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: SlateSpacing.sm) {
-                            ForEach(filteredTasks) { task in
-                                TaskRowView(task: task, showProjectBadge: true)
+                    VStack(spacing: 0) {
+                        BulkActionBar(selection: $selection, visibleTasks: filteredTasks)
+                            .padding(.horizontal, SlateLayout.pageHorizontal)
+                            .padding(.bottom, SlateSpacing.sm)
+                            .frame(maxWidth: 920, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        ScrollView(.vertical) {
+                            LazyVStack(spacing: SlateSpacing.sm) {
+                                ForEach(filteredTasks) { task in
+                                    TaskRowView(
+                                        task: task,
+                                        showProjectBadge: true,
+                                        isBulkSelecting: selection.isActive,
+                                        isBulkSelected: selection.ids.contains(task.id),
+                                        onToggleBulkSelection: { selection.toggle(task.id) },
+                                        onDropBefore: { draggedID in
+                                            workspace.reorderTask(draggedID, before: task.id, in: filteredTasks)
+                                        }
+                                    )
+                                }
                             }
+                            .padding(.horizontal, SlateLayout.pageHorizontal)
+                            .padding(.top, SlateSpacing.sm)
+                            .padding(.bottom, SlateSpacing.xxxl)
+                            .frame(maxWidth: 920, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, SlateLayout.pageHorizontal)
-                        .padding(.top, SlateSpacing.sm)
-                        .padding(.bottom, SlateSpacing.xxxl)
-                        .frame(maxWidth: 920, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .scrollIndicators(.hidden)
                     }
-                    .scrollIndicators(.hidden)
                 }
             }
         }

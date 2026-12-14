@@ -95,12 +95,11 @@ enum PaletteCatalog {
     static func items(
         mode: CommandPaletteMode,
         workspace: WorkspaceModel,
-        navigation: NavigationModel,
-        openSettings: @escaping () -> Void
+        navigation: NavigationModel
     ) -> [PaletteItem] {
         switch mode {
         case .commands:
-            commandItems(workspace: workspace, navigation: navigation, openSettings: openSettings)
+            commandItems(workspace: workspace, navigation: navigation)
         case .goTo:
             destinationItems(workspace: workspace, navigation: navigation)
         }
@@ -110,8 +109,7 @@ enum PaletteCatalog {
 
     private static func commandItems(
         workspace: WorkspaceModel,
-        navigation: NavigationModel,
-        openSettings: @escaping () -> Void
+        navigation: NavigationModel
     ) -> [PaletteItem] {
         var items: [PaletteItem] = []
 
@@ -183,6 +181,16 @@ enum PaletteCatalog {
         )
 
         add(
+            "command.newSmartView",
+            "New Smart View",
+            subtitle: "Save a reusable filter over your tasks",
+            section: "Create",
+            icon: "line.3.horizontal.decrease.circle",
+            keywords: ["filter", "saved", "search", "view"],
+            action: { navigation.presentNewSavedFilter() }
+        )
+
+        add(
             "command.search",
             "Search Workspace",
             subtitle: "Search tasks, notes, projects and tags",
@@ -193,7 +201,7 @@ enum PaletteCatalog {
             action: { navigation.presentSearch() }
         )
 
-        for shortcut in [SlateShortcut.inbox, .today, .projects, .allTasks, .statistics, .notes] {
+        for shortcut in [SlateShortcut.inbox, .today, .upcoming, .projects, .allTasks, .statistics, .notes] {
             add(
                 "command.\(shortcut.rawValue)",
                 shortcut.shortTitle,
@@ -237,6 +245,18 @@ enum PaletteCatalog {
                 icon: "calendar.badge.clock",
                 keywords: ["overdue", "today", "move", "postpone"],
                 action: { workspace.rescheduleOverdueTasksToToday() }
+            )
+        }
+
+        if !workspace.missedReminders.isEmpty {
+            add(
+                "command.missedReminders",
+                "Review Missed Reminders",
+                subtitle: "\(workspace.missedReminders.count) waiting",
+                section: "Workspace",
+                icon: "bell.badge",
+                keywords: ["reminder", "notification", "snooze", "late"],
+                action: { navigation.presentMissedReminders() }
             )
         }
 
@@ -327,7 +347,7 @@ enum PaletteCatalog {
             icon: SlateShortcut.settings.systemImage,
             shortcut: .settings,
             keywords: ["preferences", "options", "config"],
-            action: { openSettings() }
+            action: { navigation.presentSettings() }
         )
 
         return items
@@ -345,7 +365,7 @@ enum PaletteCatalog {
             items.append(item)
         }
 
-        for shortcut in [SlateShortcut.inbox, .today, .projects, .allTasks, .statistics, .notes] {
+        for shortcut in [SlateShortcut.inbox, .today, .upcoming, .projects, .allTasks, .statistics, .notes] {
             add(PaletteItem(
                 id: "view.\(shortcut.rawValue)",
                 title: shortcut.shortTitle,
@@ -356,6 +376,20 @@ enum PaletteCatalog {
                 shortcut: shortcut.display,
                 keywords: ["go", "section", shortcut.title],
                 perform: { navigation.select(shortcut: shortcut) }
+            ))
+        }
+
+        for filter in workspace.savedFilters {
+            add(PaletteItem(
+                id: "filter.\(filter.id.uuidString)",
+                title: filter.displayName,
+                subtitle: filter.summaryDescription,
+                section: "Smart Views",
+                systemImage: filter.iconName,
+                tint: Color(hex: filter.colorHex),
+                shortcut: nil,
+                keywords: ["filter", "smart", "view", filter.name],
+                perform: { navigation.select(.savedFilter(filter.id)) }
             ))
         }
 
@@ -445,7 +479,6 @@ public struct CommandPaletteSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.slateTheme) private var theme
-    @Environment(\.openSettings) private var openSettings
     @Environment(WorkspaceModel.self) private var workspace
     @Environment(NavigationModel.self) private var navigation
 
@@ -470,8 +503,7 @@ public struct CommandPaletteSheet: View {
         let allItems = PaletteCatalog.items(
             mode: mode,
             workspace: workspace,
-            navigation: navigation,
-            openSettings: { openSettings() }
+            navigation: navigation
         )
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 

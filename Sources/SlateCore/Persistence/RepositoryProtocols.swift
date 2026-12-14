@@ -69,6 +69,12 @@ public protocol ReminderRepository: Sendable {
     func delete(id: UUID) throws
 }
 
+public protocol SavedFilterRepository: Sendable {
+    func fetchAll() throws -> [SavedFilter]
+    func save(_ filter: SavedFilter) throws
+    func delete(id: UUID) throws
+}
+
 public enum PersistenceMappingError: LocalizedError, Equatable {
     case missingColumn(String)
     case invalidUUID(String)

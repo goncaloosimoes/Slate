@@ -107,6 +107,7 @@ public final class SQLiteDatabase: @unchecked Sendable {
     private var handle: OpaquePointer?
     private let lock = NSRecursiveLock()
     private var isClosed = false
+    private var transactionDepth = 0
 
     public init(path: String) throws {
         self.path = path
@@ -192,7 +193,12 @@ public final class SQLiteDatabase: @unchecked Sendable {
     public func transaction<T>(_ body: () throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
+        if transactionDepth > 0 {
+            return try body()
+        }
         try execute("BEGIN IMMEDIATE;")
+        transactionDepth += 1
+        defer { transactionDepth -= 1 }
         do {
             let value = try body()
             try execute("COMMIT;")

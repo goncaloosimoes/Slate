@@ -112,11 +112,11 @@ struct PersistenceLifecycleTests {
         for table in [
             "projects", "task_lists", "tasks", "subtasks", "tags", "task_tags",
             "note_folders", "notes", "note_tasks", "attachments",
-            "recurrence_rules", "reminders"
+            "recurrence_rules", "reminders", "saved_filters"
         ] {
             #expect(tables.contains(table), "Expected table \(table)")
         }
-        #expect(database.userVersion == 1)
+        #expect(database.userVersion == 2)
     }
 
     @Test("A corrupt library fails loudly instead of being overwritten")

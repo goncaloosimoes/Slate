@@ -15,10 +15,28 @@ final class AppBootstrap {
         navigation = NavigationModel()
         do {
             let dependencies = try AppDependencies.live()
-            workspace = WorkspaceModel(
+            let scheduler = UserNotificationReminderScheduler()
+            let model = WorkspaceModel(
                 dependencies: dependencies,
-                reminderScheduler: UserNotificationReminderScheduler()
+                reminderScheduler: scheduler
             )
+            let nav = navigation
+            scheduler.onAction = { taskID, action in
+                model.handleNotificationAction(taskID: taskID, action: action)
+            }
+            scheduler.onOpenTask = { taskID in
+                if let task = model.findTask(id: taskID) {
+                    if let projectID = task.projectID {
+                        nav.select(.project(projectID))
+                    } else if task.isInbox {
+                        nav.select(.inbox)
+                    } else {
+                        nav.select(.allTasks)
+                    }
+                    nav.openTask(taskID)
+                }
+            }
+            workspace = model
             startupError = nil
         } catch {
             workspace = nil
@@ -52,10 +70,6 @@ struct SlateApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             SlateCommands(navigation: bootstrap.navigation, workspace: bootstrap.workspace)
-        }
-
-        Settings {
-            SettingsView(workspace: bootstrap.workspace, navigation: bootstrap.navigation)
         }
     }
 }
@@ -112,6 +126,27 @@ struct SlateCommands: Commands {
             .slateShortcut(.search)
         }
 
+        CommandGroup(replacing: .undoRedo) {
+            Button(workspace?.undoActionTitle.map { "Undo \($0)" } ?? "Undo") {
+                workspace?.undo()
+            }
+            .keyboardShortcut("z", modifiers: .command)
+            .disabled(workspace?.canUndo != true)
+        }
+
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                navigation.presentSettings()
+            }
+            .slateShortcut(.settings)
+        }
+
+        CommandGroup(after: .importExport) {
+            Button("New Smart View…") {
+                navigation.presentNewSavedFilter()
+            }
+        }
+
         // A VS Code-style View menu: the palette and the panel toggle live
         // next to the sidebar controls.
         CommandGroup(after: .sidebar) {
@@ -153,6 +188,8 @@ struct SlateCommands: Commands {
                 .slateShortcut(.inbox)
             Button(SlateShortcut.today.shortTitle) { navigation.select(.today) }
                 .slateShortcut(.today)
+            Button(SlateShortcut.upcoming.shortTitle) { navigation.select(.upcoming) }
+                .slateShortcut(.upcoming)
             Button(SlateShortcut.projects.shortTitle) { navigation.select(.projects) }
                 .slateShortcut(.projects)
             Button(SlateShortcut.allTasks.shortTitle) { navigation.select(.allTasks) }

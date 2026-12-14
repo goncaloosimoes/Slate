@@ -15,6 +15,7 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
     case shortcutsHelp
     case inbox
     case today
+    case upcoming
     case projects
     case allTasks
     case statistics
@@ -36,6 +37,7 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
         case .shortcutsHelp: "Keyboard Shortcuts"
         case .inbox: "Go to Inbox"
         case .today: "Go to Today"
+        case .upcoming: "Go to Upcoming"
         case .projects: "Go to Projects"
         case .allTasks: "Go to All Tasks"
         case .statistics: "Go to Statistics"
@@ -69,6 +71,7 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
         case .shortcutsHelp: "keyboard"
         case .inbox: "tray"
         case .today: "sun.max"
+        case .upcoming: "calendar"
         case .projects: "square.stack.3d.up"
         case .allTasks: "checklist"
         case .statistics: "chart.bar.xaxis"
@@ -90,6 +93,7 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
         case .shortcutsHelp: "/"
         case .inbox: "1"
         case .today: "2"
+        case .upcoming: "7"
         case .projects: "3"
         case .allTasks: "4"
         case .statistics: "5"
@@ -128,7 +132,7 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
             .general
         case .newTask, .newNote, .newProject, .search:
             .capture
-        case .inbox, .today, .projects, .allTasks, .statistics, .notes:
+        case .inbox, .today, .upcoming, .projects, .allTasks, .statistics, .notes:
             .navigate
         case .toggleSidebar, .toggleInspector:
             .workspace
@@ -176,6 +180,7 @@ public extension NavigationModel {
         switch shortcut {
         case .inbox: select(.inbox)
         case .today: select(.today)
+        case .upcoming: select(.upcoming)
         case .projects: select(.projects)
         case .allTasks: select(.allTasks)
         case .statistics: select(.statistics)

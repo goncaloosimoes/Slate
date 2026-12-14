@@ -386,3 +386,55 @@ extension Reminder {
     VALUES (?, ?, ?, ?, ?, ?);
     """
 }
+
+extension SavedFilter {
+    init(row: SQLiteRow) throws {
+        let priority: TaskPriority? = if let raw = row.string("priority") {
+            TaskPriority(rawValue: raw)
+        } else {
+            nil
+        }
+        self.init(
+            id: try RowMapping.uuid(row, "id"),
+            name: try RowMapping.string(row, "name"),
+            iconName: row.string("icon_name") ?? "line.3.horizontal.decrease.circle",
+            colorHex: row.string("color_hex") ?? "#8B8EFB",
+            statusScope: try RowMapping.enumValue(row, "status_scope"),
+            priority: priority,
+            tagID: try RowMapping.optionalUUID(row, "tag_id"),
+            projectID: try RowMapping.optionalUUID(row, "project_id"),
+            dueScope: try RowMapping.enumValue(row, "due_scope"),
+            searchQuery: row.string("search_query") ?? "",
+            sortOrder: row.double("sort_order") ?? 0,
+            createdAt: try RowMapping.date(row, "created_at"),
+            updatedAt: try RowMapping.date(row, "updated_at")
+        )
+    }
+
+    var bindings: [SQLiteValue] {
+        [
+            .uuid(id), .text(name), .text(iconName), .text(colorHex),
+            .text(statusScope.rawValue), priority.map { .text($0.rawValue) } ?? .null,
+            .uuid(tagID), .uuid(projectID), .text(dueScope.rawValue),
+            .text(searchQuery), .double(sortOrder),
+            .double(createdAt.persistenceTimestamp), .double(updatedAt.persistenceTimestamp)
+        ]
+    }
+
+    static let upsertSQL = """
+    INSERT INTO saved_filters (id, name, icon_name, color_hex, status_scope, priority, tag_id, project_id, due_scope, search_query, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        icon_name = excluded.icon_name,
+        color_hex = excluded.color_hex,
+        status_scope = excluded.status_scope,
+        priority = excluded.priority,
+        tag_id = excluded.tag_id,
+        project_id = excluded.project_id,
+        due_scope = excluded.due_scope,
+        search_query = excluded.search_query,
+        sort_order = excluded.sort_order,
+        updated_at = excluded.updated_at;
+    """
+}

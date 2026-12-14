@@ -87,12 +87,20 @@ public struct WorkspaceSearchResults: Equatable, Sendable {
 }
 
 public protocol ReminderScheduling: Sendable {
+    func authorizationStatus() async -> ReminderPermissionStatus
+    func requestAuthorization() async -> Bool
     func schedule(reminder: Reminder, taskTitle: String)
     func cancel(notificationIdentifier: String)
+    func syncPending(_ items: [(reminder: Reminder, taskTitle: String)])
+    func sendTestNotification()
 }
 
 public struct NoOpReminderScheduler: ReminderScheduling {
     public init() {}
+    public func authorizationStatus() async -> ReminderPermissionStatus { .notDetermined }
+    public func requestAuthorization() async -> Bool { false }
     public func schedule(reminder: Reminder, taskTitle: String) {}
     public func cancel(notificationIdentifier: String) {}
+    public func syncPending(_ items: [(reminder: Reminder, taskTitle: String)]) {}
+    public func sendTestNotification() {}
 }

@@ -78,15 +78,18 @@ public struct RootView: View {
         }
         .task {
             workspace.loadIfNeeded()
-            navigation.reconcile(with: workspace.projects)
+            navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
         }
         .onChange(of: workspace.state) { _, newState in
             if newState == .ready {
-                navigation.reconcile(with: workspace.projects)
+                navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
             }
         }
         .onChange(of: workspace.projects.map(\.id)) { _, _ in
-            navigation.reconcile(with: workspace.projects)
+            navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
+        }
+        .onChange(of: workspace.savedFilters.map(\.id)) { _, _ in
+            navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
         }
     }
 }
@@ -125,6 +128,14 @@ private struct AppShell: View {
                     .frame(height: 1)
             }
 
+            if !workspace.missedReminders.isEmpty {
+                MissedRemindersBanner()
+
+                Rectangle()
+                    .fill(theme.palette.border)
+                    .frame(height: 1)
+            }
+
             HStack(spacing: 0) {
                 if !navigation.isSidebarCollapsed {
                     SidebarView()
@@ -153,13 +164,80 @@ private struct AppShell: View {
         .background(theme.palette.background)
         .animation(SlateMotion.sidebar, value: navigation.isSidebarCollapsed)
         .animation(SlateMotion.content, value: navigation.selectedTaskID)
+        .animation(SlateMotion.content, value: workspace.lastUndoToast?.id)
         .environment(\.slateTheme, theme)
+        .overlay(alignment: .bottom) {
+            if let toast = workspace.lastUndoToast {
+                UndoToastView(
+                    toast: toast,
+                    onUndo: { workspace.undo() },
+                    onDismiss: { workspace.dismissUndoToast() }
+                )
+                .padding(.bottom, SlateSpacing.xxl)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .task(id: workspace.lastUndoToast?.id) {
+            guard let toastID = workspace.lastUndoToast?.id else { return }
+            try? await Task.sleep(for: .seconds(8))
+            if workspace.lastUndoToast?.id == toastID {
+                withAnimation(SlateMotion.content) {
+                    workspace.dismissUndoToast()
+                }
+            }
+        }
+        .onChange(of: navigation.selectedTaskID) { _, id in
+            recordTaskIfNeeded(id)
+        }
+        .onChange(of: navigation.selectedNoteID) { _, id in
+            guard let id, let note = workspace.findNote(id: id) else { return }
+            workspace.recordRecentItem(
+                id: note.id,
+                kind: .note,
+                title: note.displayTitle,
+                subtitle: note.excerpt.isEmpty ? "Note" : note.excerpt
+            )
+        }
+        .onChange(of: navigation.selection) { _, selection in
+            guard case let .project(id) = selection,
+                  let project = workspace.findProject(id: id) else { return }
+            workspace.recordRecentItem(
+                id: project.id,
+                kind: .project,
+                title: project.displayName,
+                subtitle: project.summary.isEmpty ? "Project" : project.summary
+            )
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            workspace.refreshMissedReminders()
+            workspace.syncPendingReminderNotifications()
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                if Task.isCancelled { break }
+                workspace.refreshMissedReminders()
+            }
+        }
         .sheet(item: $nav.presentedSheet, onDismiss: { navigation.runDeferredPaletteAction() }) { sheet in
             presentedSheet(sheet)
                 .environment(workspace)
                 .environment(navigation)
                 .environment(\.slateTheme, theme)
         }
+    }
+
+    private func recordTaskIfNeeded(_ id: UUID?) {
+        guard let id, let task = workspace.findTask(id: id) else { return }
+        let subtitle: String
+        if let projectID = task.projectID, let project = workspace.findProject(id: projectID) {
+            subtitle = project.displayName
+        } else if task.isInbox {
+            subtitle = "Inbox"
+        } else {
+            subtitle = "Task"
+        }
+        workspace.recordRecentItem(id: task.id, kind: .task, title: task.displayTitle, subtitle: subtitle)
     }
 
     @ViewBuilder
@@ -177,6 +255,12 @@ private struct AppShell: View {
             }
         case .shortcuts:
             KeyboardShortcutsSheet()
+        case .savedFilterEditor:
+            SavedFilterEditorSheet(existingFilter: navigation.editingSavedFilter)
+        case .missedReminders:
+            MissedRemindersSheet()
+        case .settings:
+            SettingsView(workspace: workspace, navigation: navigation)
         }
     }
 }

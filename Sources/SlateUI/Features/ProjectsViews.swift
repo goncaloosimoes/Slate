@@ -390,7 +390,13 @@ struct ProjectDetailView: View {
                                         .foregroundStyle(theme.palette.textTertiary)
                                 }
                                 ForEach(generalTasks) { task in
-                                    TaskRowView(task: task, showProjectBadge: false)
+                                    TaskRowView(
+                                        task: task,
+                                        showProjectBadge: false,
+                                        onDropBefore: { draggedID in
+                                            workspace.reorderTask(draggedID, before: task.id, in: generalTasks)
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -399,7 +405,12 @@ struct ProjectDetailView: View {
                             ProjectTaskListSection(
                                 project: project,
                                 list: list,
-                                tasks: visibleTasks.filter { $0.listID == list.id }
+                                tasks: visibleTasks.filter { $0.listID == list.id },
+                                onDropListBefore: { draggedID in
+                                    withAnimation(SlateMotion.content) {
+                                        workspace.reorderTaskList(draggedID, before: list.id, in: project.id)
+                                    }
+                                }
                             )
                         }
                     }
@@ -490,15 +501,22 @@ private struct ProjectTaskListSection: View {
     let project: Project
     let list: TaskList
     let tasks: [TaskItem]
+    var onDropListBefore: ((UUID) -> Void)? = nil
 
     @Environment(\.slateTheme) private var theme
     @Environment(WorkspaceModel.self) private var workspace
     @State private var isAddingTask = false
     @State private var draftTitle = ""
+    @State private var isDropTargeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: SlateSpacing.sm) {
             HStack(spacing: SlateSpacing.sm) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(theme.palette.textDisabled)
+                    .help("Drag to reorder list")
+
                 Text(list.displayName.uppercased())
                     .font(SlateFont.micro)
                     .tracking(0.7)
@@ -528,6 +546,8 @@ private struct ProjectTaskListSection: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
             }
+            .contentShape(Rectangle())
+            .modifier(ListReorderModifier(list: list, onDropBefore: onDropListBefore, isTargeted: $isDropTargeted))
 
             if isAddingTask {
                 HStack(spacing: SlateSpacing.sm) {
@@ -545,7 +565,13 @@ private struct ProjectTaskListSection: View {
                     .padding(.vertical, 4)
             } else {
                 ForEach(tasks) { task in
-                    TaskRowView(task: task, showProjectBadge: false)
+                    TaskRowView(
+                        task: task,
+                        showProjectBadge: false,
+                        onDropBefore: { draggedID in
+                            workspace.reorderTask(draggedID, before: task.id, in: tasks)
+                        }
+                    )
                 }
             }
         }
@@ -557,5 +583,49 @@ private struct ProjectTaskListSection: View {
         workspace.createTask(title: trimmed, projectID: project.id, listID: list.id)
         draftTitle = ""
         isAddingTask = false
+    }
+}
+
+private struct ListReorderModifier: ViewModifier {
+    let list: TaskList
+    let onDropBefore: ((UUID) -> Void)?
+    @Binding var isTargeted: Bool
+
+    @Environment(\.slateTheme) private var theme
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onDropBefore {
+            content
+                .draggable(list.id.uuidString) {
+                    Text("Move \(list.displayName)")
+                        .font(SlateFont.smallMedium)
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: SlateRadius.sm)
+                                .fill(theme.palette.raised)
+                        )
+                }
+                .dropDestination(for: String.self) { items, _ in
+                    guard let raw = items.first,
+                          let draggedID = UUID(uuidString: raw),
+                          draggedID != list.id else { return false }
+                    onDropBefore(draggedID)
+                    return true
+                } isTargeted: { targeted in
+                    withAnimation(SlateMotion.hover) { isTargeted = targeted }
+                }
+                .overlay(alignment: .top) {
+                    if isTargeted {
+                        Rectangle()
+                            .fill(theme.accent)
+                            .frame(height: 2)
+                    }
+                }
+        } else {
+            content
+        }
     }
 }

@@ -15,6 +15,15 @@ public enum RecurrenceFrequency: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    public var unitLabel: String {
+        switch self {
+        case .daily: "day"
+        case .weekly: "week"
+        case .monthly: "month"
+        case .yearly: "year"
+        }
+    }
+
     public var calendarComponent: Calendar.Component {
         switch self {
         case .daily: .day
@@ -53,7 +62,7 @@ public struct RecurrenceRule: Identifiable, Hashable, Codable, Sendable {
         self.taskID = taskID
         self.frequency = frequency
         self.interval = max(1, interval)
-        self.weekdays = Array(Set(weekdays)).sorted()
+        self.weekdays = Array(Set(weekdays.filter { (1...7).contains($0) })).sorted()
         self.endAt = endAt
         self.occurrenceCount = occurrenceCount
         self.createdAt = createdAt
@@ -62,10 +71,45 @@ public struct RecurrenceRule: Identifiable, Hashable, Codable, Sendable {
 
     public func nextDate(after date: Date, calendar: Calendar = .current) -> Date? {
         guard interval >= 1 else { return nil }
-        let next = calendar.date(byAdding: frequency.calendarComponent, value: interval, to: date)
+
+        let next: Date?
+        if frequency == .weekly && interval == 1 && !weekdays.isEmpty {
+            next = nextWeeklyDate(after: date, calendar: calendar)
+        } else {
+            next = calendar.date(byAdding: frequency.calendarComponent, value: interval, to: date)
+        }
+
         guard let next else { return nil }
         if let endAt, next > endAt { return nil }
         return next
+    }
+
+    /// Generates up to `count` upcoming recurrence dates after `date` for UI preview and testing.
+    public func previewDates(startingFrom date: Date, count: Int = 5, calendar: Calendar = .current) -> [Date] {
+        guard count > 0 else { return [] }
+        let maxOccurrences = occurrenceCount.map { min(count, max(0, $0 - 1)) } ?? count
+        var results: [Date] = []
+        var cursor = date
+        for _ in 0..<maxOccurrences {
+            guard let next = nextDate(after: cursor, calendar: calendar) else { break }
+            results.append(next)
+            cursor = next
+        }
+        return results
+    }
+
+    public var summaryDescription: String {
+        let base = interval == 1
+            ? frequency.displayName
+            : "Every \(interval) \(frequency.unitLabel)s"
+        if frequency == .weekly && !weekdays.isEmpty {
+            let symbols = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            let names = weekdays.compactMap { (1...7).contains($0) ? symbols[$0 - 1] : nil }
+            if !names.isEmpty {
+                return "\(base) on \(names.joined(separator: ", "))"
+            }
+        }
+        return base
     }
 
     public func validate() throws {
@@ -76,6 +120,51 @@ public struct RecurrenceRule: Identifiable, Hashable, Codable, Sendable {
             throw DomainValidationError.invalidRecurrenceInterval
         }
     }
+
+    private func nextWeeklyDate(after date: Date, calendar: Calendar) -> Date? {
+        let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: date)
+        let currentWeekday = calendar.component(.weekday, from: date)
+
+        // Check if there is another selected weekday later in the same calendar week
+        if let laterWeekday = weekdays.first(where: { $0 > currentWeekday }) {
+            let deltaDays = laterWeekday - currentWeekday
+            if let candidate = calendar.date(byAdding: .day, value: deltaDays, to: date) {
+                return candidate
+            }
+        }
+
+        // Otherwise advance `interval` weeks and pick the earliest selected weekday
+        guard let targetWeekday = weekdays.first,
+              let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)),
+              let futureWeekStart = calendar.date(byAdding: .weekOfYear, value: interval, to: weekStart) else {
+            return nil
+        }
+
+        let futureStartWeekday = calendar.component(.weekday, from: futureWeekStart)
+        var offset = targetWeekday - futureStartWeekday
+        if offset < 0 { offset += 7 }
+        guard let targetDay = calendar.date(byAdding: .day, value: offset, to: futureWeekStart) else {
+            return nil
+        }
+        return calendar.date(
+            bySettingHour: timeComponents.hour ?? 0,
+            minute: timeComponents.minute ?? 0,
+            second: timeComponents.second ?? 0,
+            of: targetDay
+        )
+    }
+}
+
+public enum ReminderPermissionStatus: String, Sendable, Equatable {
+    case notDetermined
+    case denied
+    case authorized
+}
+
+public enum ReminderAction: String, Sendable, Equatable {
+    case completeTask
+    case snooze15Minutes
+    case snooze1Hour
 }
 
 public struct Reminder: Identifiable, Hashable, Codable, Sendable {

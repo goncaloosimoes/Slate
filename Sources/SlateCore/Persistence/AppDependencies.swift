@@ -15,6 +15,7 @@ public final class AppDependencies: @unchecked Sendable {
     public let attachments: any AttachmentRepository
     public let recurrences: any RecurrenceRepository
     public let reminders: any ReminderRepository
+    public let savedFilters: any SavedFilterRepository
     public let fileStore: any AttachmentFileStore
 
     private let fileManager: FileManager
@@ -38,6 +39,7 @@ public final class AppDependencies: @unchecked Sendable {
         attachments = SQLiteAttachmentRepository(database: database)
         recurrences = SQLiteRecurrenceRepository(database: database)
         reminders = SQLiteReminderRepository(database: database)
+        savedFilters = SQLiteSavedFilterRepository(database: database)
         fileStore = try FileAttachmentStore(rootURL: paths.attachmentsDirectory, fileManager: fileManager)
     }
 

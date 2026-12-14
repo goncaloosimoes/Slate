@@ -57,6 +57,7 @@ public struct SidebarRow: View {
             withAnimation(SlateMotion.hover) { isHovered = hovering }
         }
         .accessibilityLabel(title)
+        .accessibilityIdentifier("sidebar.\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

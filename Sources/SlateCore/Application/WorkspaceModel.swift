@@ -31,25 +31,46 @@ public final class WorkspaceModel {
     public private(set) var attachments: [Attachment] = []
     public private(set) var recurrences: [UUID: RecurrenceRule] = [:]
     public private(set) var reminders: [UUID: Reminder] = [:]
+    public private(set) var savedFilters: [SavedFilter] = []
+    public private(set) var missedReminders: [MissedReminderItem] = []
+    public internal(set) var recentItems: [RecentWorkspaceItem] = []
     public private(set) var counts: WorkspaceCounts = .zero
+    public internal(set) var lastUndoToast: UndoToast?
+    public internal(set) var reminderPermissionStatus: ReminderPermissionStatus = .notDetermined
     public var lastError: String?
 
-    private let dependencies: AppDependencies
-    private let calendar: Calendar
-    private let now: () -> Date
-    private let reminderScheduler: any ReminderScheduling
+    var undoStack: [UndoRecord] = []
+
+    let dependencies: AppDependencies
+    public let calendar: Calendar
+    let now: () -> Date
+    let reminderScheduler: any ReminderScheduling
+    let defaults: UserDefaults
     private var hasLoaded = false
+
+    static let recentItemsKey = "ui.recentItems"
+
+    struct UndoRecord {
+        let title: String
+        let restore: () throws -> Void
+        let cleanup: () -> Void
+    }
+
+    public var canUndo: Bool { !undoStack.isEmpty }
+    public var undoActionTitle: String? { undoStack.last?.title }
 
     public init(
         dependencies: AppDependencies,
         calendar: Calendar = .current,
         now: @escaping () -> Date = Date.init,
-        reminderScheduler: any ReminderScheduling = NoOpReminderScheduler()
+        reminderScheduler: any ReminderScheduling = NoOpReminderScheduler(),
+        defaults: UserDefaults = .standard
     ) {
         self.dependencies = dependencies
         self.calendar = calendar
         self.now = now
         self.reminderScheduler = reminderScheduler
+        self.defaults = defaults
     }
 
     public var currentDate: Date { now() }
@@ -76,7 +97,12 @@ public final class WorkspaceModel {
         do {
             try refreshFromPersistence()
             hasLoaded = true
+            recentItems = loadPersistedRecentItems()
             state = .ready
+            Task { @MainActor in
+                await refreshReminderPermissionStatus()
+                syncPendingReminderNotifications()
+            }
         } catch {
             state = .failed(error.localizedDescription)
         }
@@ -449,8 +475,21 @@ public final class WorkspaceModel {
 
         if updated.isCompleted {
             updated.reopen(at: timestamp)
+            var reminderToReschedule: Reminder?
+            if var reminder = reminders[task.id], reminder.remindAt > timestamp {
+                reminder.deliveredAt = nil
+                reminder.updatedAt = timestamp
+                reminderToReschedule = reminder
+            }
             performMutation {
                 try dependencies.tasks.save(updated)
+                if let reminderToReschedule {
+                    try dependencies.reminders.save(reminderToReschedule)
+                    reminderScheduler.schedule(
+                        reminder: reminderToReschedule,
+                        taskTitle: updated.displayTitle
+                    )
+                }
                 try refreshFromPersistence()
             }
             return
@@ -558,15 +597,45 @@ public final class WorkspaceModel {
 
     public func deleteTask(_ task: TaskItem) {
         let taskAttachments = attachments(forTask: task.id)
+        let recurrence = recurrences[task.id]
         let reminder = reminders[task.id]
+        let linkedNoteIDs = notes.filter { $0.taskIDs.contains(task.id) }.map(\.id)
+
         performMutation {
+            var stashed: [(Attachment, String)] = []
             for attachment in taskAttachments {
-                try? dependencies.fileStore.remove(relativePath: attachment.relativePath)
+                if let stashName = try dependencies.fileStore.stashForUndo(relativePath: attachment.relativePath) {
+                    stashed.append((attachment, stashName))
+                }
             }
             if let reminder {
                 reminderScheduler.cancel(notificationIdentifier: reminder.notificationIdentifier)
             }
             try dependencies.tasks.delete(id: task.id)
+            pushUndo(title: "Delete \"\(task.displayTitle)\"") { [self] in
+                try dependencies.tasks.save(task)
+                if let recurrence { try dependencies.recurrences.save(recurrence) }
+                if let reminder {
+                    try dependencies.reminders.save(reminder)
+                    if reminder.isPending && reminder.remindAt > now() {
+                        reminderScheduler.schedule(reminder: reminder, taskTitle: task.displayTitle)
+                    }
+                }
+                for (attachment, stashName) in stashed {
+                    try dependencies.fileStore.restoreFromUndo(stashName: stashName, toRelativePath: attachment.relativePath)
+                    try dependencies.attachments.save(attachment)
+                }
+                for noteID in linkedNoteIDs {
+                    if var note = try dependencies.notes.fetch(id: noteID), !note.taskIDs.contains(task.id) {
+                        note.taskIDs.append(task.id)
+                        try dependencies.notes.save(note)
+                    }
+                }
+            } cleanup: { [dependencies] in
+                for (_, stashName) in stashed {
+                    dependencies.fileStore.purgeUndoStash(stashName: stashName)
+                }
+            }
             try refreshFromPersistence()
         }
     }
@@ -620,7 +689,14 @@ public final class WorkspaceModel {
 
     // MARK: - Recurrence & Reminders
 
-    public func setRecurrence(for taskID: UUID, frequency: RecurrenceFrequency?, interval: Int = 1) {
+    public func setRecurrence(
+        for taskID: UUID,
+        frequency: RecurrenceFrequency?,
+        interval: Int = 1,
+        weekdays: [Int] = [],
+        endAt: Date? = nil,
+        occurrenceCount: Int? = nil
+    ) {
         let timestamp = now()
         performMutation {
             if let existing = recurrences[taskID] {
@@ -631,6 +707,9 @@ public final class WorkspaceModel {
                     taskID: taskID,
                     frequency: frequency,
                     interval: max(1, interval),
+                    weekdays: weekdays,
+                    endAt: endAt,
+                    occurrenceCount: occurrenceCount,
                     createdAt: timestamp,
                     updatedAt: timestamp
                 )
@@ -749,8 +828,31 @@ public final class WorkspaceModel {
     }
 
     public func deleteProject(_ project: Project) {
+        let projectLists = lists(inProject: project.id)
+        let affectedTasks = tasks.filter { $0.projectID == project.id }.map { ($0.id, $0.listID) }
+        let affectedNoteIDs = notes.filter { $0.projectID == project.id }.map(\.id)
+
         performMutation {
             try dependencies.projects.delete(id: project.id)
+            pushUndo(title: "Delete project \"\(project.displayName)\"") { [dependencies] in
+                try dependencies.projects.save(project)
+                for list in projectLists {
+                    try dependencies.taskLists.save(list)
+                }
+                for (taskID, listID) in affectedTasks {
+                    if var task = try dependencies.tasks.fetch(id: taskID) {
+                        task.projectID = project.id
+                        task.listID = listID
+                        try dependencies.tasks.save(task)
+                    }
+                }
+                for noteID in affectedNoteIDs {
+                    if var note = try dependencies.notes.fetch(id: noteID) {
+                        note.projectID = project.id
+                        try dependencies.notes.save(note)
+                    }
+                }
+            }
             try refreshFromPersistence()
         }
     }
@@ -874,10 +976,24 @@ public final class WorkspaceModel {
     public func deleteNote(_ note: Note) {
         let noteAttachments = attachments(forNote: note.id)
         performMutation {
+            var stashed: [(Attachment, String)] = []
             for attachment in noteAttachments {
-                try? dependencies.fileStore.remove(relativePath: attachment.relativePath)
+                if let stashName = try dependencies.fileStore.stashForUndo(relativePath: attachment.relativePath) {
+                    stashed.append((attachment, stashName))
+                }
             }
             try dependencies.notes.delete(id: note.id)
+            pushUndo(title: "Delete \"\(note.displayTitle)\"") { [dependencies] in
+                try dependencies.notes.save(note)
+                for (attachment, stashName) in stashed {
+                    try dependencies.fileStore.restoreFromUndo(stashName: stashName, toRelativePath: attachment.relativePath)
+                    try dependencies.attachments.save(attachment)
+                }
+            } cleanup: { [dependencies] in
+                for (_, stashName) in stashed {
+                    dependencies.fileStore.purgeUndoStash(stashName: stashName)
+                }
+            }
             try refreshFromPersistence()
         }
     }
@@ -921,8 +1037,26 @@ public final class WorkspaceModel {
     }
 
     public func deleteFolder(_ folder: NoteFolder) {
+        let affectedNoteIDs = notes.filter { $0.folderID == folder.id }.map(\.id)
+        let affectedChildFolderIDs = folders.filter { $0.parentID == folder.id }.map(\.id)
+
         performMutation {
             try dependencies.folders.delete(id: folder.id)
+            pushUndo(title: "Delete folder \"\(folder.displayName)\"") { [dependencies] in
+                try dependencies.folders.save(folder)
+                for noteID in affectedNoteIDs {
+                    if var note = try dependencies.notes.fetch(id: noteID) {
+                        note.folderID = folder.id
+                        try dependencies.notes.save(note)
+                    }
+                }
+                for childID in affectedChildFolderIDs {
+                    if var child = try dependencies.folders.fetchAll().first(where: { $0.id == childID }) {
+                        child.parentID = folder.id
+                        try dependencies.folders.save(child)
+                    }
+                }
+            }
             try refreshFromPersistence()
         }
     }
@@ -977,15 +1111,34 @@ public final class WorkspaceModel {
 
     public func deleteAttachment(_ attachment: Attachment) {
         performMutation {
-            try dependencies.fileStore.remove(relativePath: attachment.relativePath)
+            let stashName = try dependencies.fileStore.stashForUndo(relativePath: attachment.relativePath)
             try dependencies.attachments.delete(id: attachment.id)
+            pushUndo(title: "Delete \"\(attachment.displayName)\"") { [dependencies] in
+                if let stashName {
+                    try dependencies.fileStore.restoreFromUndo(stashName: stashName, toRelativePath: attachment.relativePath)
+                }
+                try dependencies.attachments.save(attachment)
+            } cleanup: { [dependencies] in
+                if let stashName {
+                    dependencies.fileStore.purgeUndoStash(stashName: stashName)
+                }
+            }
             try refreshFromPersistence()
         }
     }
 
     // MARK: - Helpers
 
-    private func performMutation(_ block: () throws -> Void) {
+    func pushUndo(title: String, restore: @escaping () throws -> Void, cleanup: @escaping () -> Void = {}) {
+        undoStack.append(UndoRecord(title: title, restore: restore, cleanup: cleanup))
+        if undoStack.count > 25 {
+            let dropped = undoStack.removeFirst()
+            dropped.cleanup()
+        }
+        lastUndoToast = UndoToast(title: title)
+    }
+
+    func performMutation(_ block: () throws -> Void) {
         do {
             lastError = nil
             try block()
@@ -994,7 +1147,7 @@ public final class WorkspaceModel {
         }
     }
 
-    private func performMutation<T>(_ block: () throws -> T) -> T? {
+    func performMutation<T>(_ block: () throws -> T) -> T? {
         do {
             lastError = nil
             return try block()
@@ -1023,7 +1176,7 @@ public final class WorkspaceModel {
         }
     }
 
-    private func refreshFromPersistence() throws {
+    func refreshFromPersistence() throws {
         let allProjects = try dependencies.projects.fetchAll(includeArchived: true)
         let activeProjects = allProjects.filter { !$0.isArchived }
         let archived = allProjects.filter(\.isArchived)
@@ -1036,10 +1189,21 @@ public final class WorkspaceModel {
         let allAttachments = try dependencies.attachments.fetchAll()
         let allRecurrences = try dependencies.recurrences.fetchAll()
         let allReminders = try dependencies.reminders.fetchAll()
+        let allSavedFilters = try dependencies.savedFilters.fetchAll()
 
-        let taskCounts = try dependencies.tasks.counts(on: now(), calendar: calendar)
+        let current = now()
+        let taskCounts = try dependencies.tasks.counts(on: current, calendar: calendar)
         let noteCounts = try dependencies.notes.counts()
         let folderCounts = try dependencies.notes.noteCountsByFolder()
+
+        let taskByID = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0) })
+        let missed = allReminders.compactMap { reminder -> MissedReminderItem? in
+            guard reminder.isPending,
+                  reminder.remindAt <= current,
+                  let task = taskByID[reminder.taskID],
+                  !task.isCompleted else { return nil }
+            return MissedReminderItem(task: task, reminder: reminder)
+        }
 
         self.projects = activeProjects
         self.archivedProjects = archived
@@ -1052,6 +1216,8 @@ public final class WorkspaceModel {
         self.attachments = allAttachments
         self.recurrences = Dictionary(uniqueKeysWithValues: allRecurrences.map { ($0.taskID, $0) })
         self.reminders = Dictionary(uniqueKeysWithValues: allReminders.map { ($0.taskID, $0) })
+        self.savedFilters = allSavedFilters
+        self.missedReminders = missed
         self.counts = WorkspaceCounts(
             inbox: taskCounts.inboxOpen,
             today: taskCounts.todayOpen,

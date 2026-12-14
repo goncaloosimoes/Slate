@@ -589,7 +589,7 @@ private struct NoteEditorView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This note and its attachments will be permanently removed.")
+            Text("You can undo this immediately with ⌘Z.")
         }
     }
 

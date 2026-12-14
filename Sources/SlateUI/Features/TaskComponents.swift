@@ -91,6 +91,7 @@ struct QuickAddTaskBar: View {
                 .foregroundStyle(theme.palette.textPrimary)
                 .focused($isFocused)
                 .onSubmit(submit)
+                .accessibilityIdentifier("quick-add-field")
 
             if !title.isEmpty || isFocused {
                 HStack(spacing: SlateSpacing.xs) {
@@ -190,13 +191,15 @@ struct TaskRowView: View {
     let task: TaskItem
     var showProjectBadge: Bool = true
     var onDeleteRequest: ((TaskItem) -> Void)? = nil
+    var isBulkSelecting: Bool = false
+    var isBulkSelected: Bool = false
+    var onToggleBulkSelection: (() -> Void)? = nil
+    var onDropBefore: ((UUID) -> Void)? = nil
 
     @Environment(\.slateTheme) private var theme
     @Environment(WorkspaceModel.self) private var workspace
     @Environment(NavigationModel.self) private var navigation
-    @AppStorage(PreferenceKeys.confirmDeletions) private var confirmDeletions: Bool = true
     @State private var isHovered = false
-    @State private var showDeleteConfirm = false
 
     private var isSelected: Bool { navigation.selectedTaskID == task.id }
     private var isOverdue: Bool { task.isOverdue(on: workspace.currentDate) }
@@ -208,6 +211,21 @@ struct TaskRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: SlateSpacing.md) {
+            if isBulkSelecting {
+                Button {
+                    onToggleBulkSelection?()
+                } label: {
+                    Image(systemName: isBulkSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(isBulkSelected ? theme.accent : theme.palette.textDisabled)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(isBulkSelected ? "Remove from selection" : "Add to selection")
+                .accessibilityLabel(isBulkSelected ? "Deselect task" : "Select task")
+                .padding(.top, 1)
+            }
+
             Button {
                 withAnimation(SlateMotion.selection) {
                     workspace.toggleTaskCompletion(task)
@@ -321,30 +339,28 @@ struct TaskRowView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous)
-                .strokeBorder(isSelected ? theme.selectionBorder : theme.palette.border, lineWidth: 1)
+                .strokeBorder(
+                    isBulkSelected ? theme.selectionBorder : (isSelected ? theme.selectionBorder : theme.palette.border),
+                    lineWidth: isBulkSelected ? 1.5 : 1
+                )
         )
         .contentShape(RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous))
         .onTapGesture {
-            navigation.openTask(task.id)
+            if isBulkSelecting {
+                onToggleBulkSelection?()
+            } else {
+                navigation.openTask(task.id)
+            }
         }
+        .modifier(TaskDragModifier(taskID: task.id, onDropBefore: onDropBefore, theme: theme))
         .onHover { hovering in
             withAnimation(SlateMotion.hover) { isHovered = hovering }
         }
         .contextMenu {
             contextMenuItems
         }
-        .confirmationDialog(
-            "Delete \"\(task.displayTitle)\"?",
-            isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Task", role: .destructive) {
-                deleteSelf()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This action cannot be undone.")
-        }
+        .accessibilityIdentifier("task-row.\(task.id.uuidString)")
+        .accessibilityLabel("\(task.displayTitle). \(task.isCompleted ? "Completed" : "Open").")
     }
 
     private var hasMetadataRow: Bool {
@@ -411,6 +427,7 @@ struct TaskRowView: View {
     }
 
     private var backgroundColor: Color {
+        if isBulkSelected { return theme.accentSoft.opacity(0.7) }
         if isSelected { return theme.accentSoft }
         if isHovered { return theme.palette.raised }
         return theme.palette.surface
@@ -481,11 +498,7 @@ struct TaskRowView: View {
         Divider()
 
         Button("Delete", role: .destructive) {
-            if confirmDeletions {
-                showDeleteConfirm = true
-            } else {
-                deleteSelf()
-            }
+            deleteSelf()
         }
     }
 
@@ -585,7 +598,7 @@ struct TaskInspectorView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This task, its subtasks and attachments will be permanently removed.")
+            Text("You can undo this immediately with ⌘Z.")
         }
     }
 
@@ -818,21 +831,7 @@ struct TaskInspectorView: View {
                 Divider().overlay(theme.palette.border)
 
                 // Recurrence
-                inspectorRow(label: "Repeat") {
-                    Picker("Repeat", selection: Binding(
-                        get: { workspace.recurrences[task.id]?.frequency },
-                        set: { freq in
-                            workspace.setRecurrence(for: task.id, frequency: freq, interval: workspace.recurrences[task.id]?.interval ?? 1)
-                        }
-                    )) {
-                        Text("Never").tag(RecurrenceFrequency?.none)
-                        ForEach(RecurrenceFrequency.allCases, id: \.self) { freq in
-                            Text(freq.displayName).tag(Optional(freq))
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
+                RecurrenceEditorView(task: task)
 
                 Divider().overlay(theme.palette.border)
 
@@ -870,6 +869,18 @@ struct TaskInspectorView: View {
                         )
                         .labelsHidden()
                         .controlSize(.small)
+
+                        if reminder.remindAt > workspace.currentDate {
+                            Text("Reminder set for \(reminder.remindAt.formatted(.relative(presentation: .named))).")
+                                .font(SlateFont.caption)
+                                .foregroundStyle(theme.palette.textTertiary)
+                        } else {
+                            Text("This reminder is in the past and will be reported as missed.")
+                                .font(SlateFont.caption)
+                                .foregroundStyle(theme.palette.warning)
+                        }
+
+                        ReminderPermissionNotice()
                     }
                 }
             }

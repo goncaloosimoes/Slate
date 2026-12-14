@@ -51,3 +51,25 @@ public final class SQLiteTagRepository: TagRepository, @unchecked Sendable {
         try database.execute("DELETE FROM tags WHERE id = ?;", [.uuid(id)])
     }
 }
+
+public final class SQLiteSavedFilterRepository: SavedFilterRepository, @unchecked Sendable {
+    private let database: SQLiteDatabase
+
+    public init(database: SQLiteDatabase) {
+        self.database = database
+    }
+
+    public func fetchAll() throws -> [SavedFilter] {
+        try database.query("SELECT * FROM saved_filters ORDER BY sort_order ASC, created_at ASC;")
+            .map(SavedFilter.init(row:))
+    }
+
+    public func save(_ filter: SavedFilter) throws {
+        try filter.validate()
+        try database.execute(SavedFilter.upsertSQL, filter.bindings)
+    }
+
+    public func delete(id: UUID) throws {
+        try database.execute("DELETE FROM saved_filters WHERE id = ?;", [.uuid(id)])
+    }
+}

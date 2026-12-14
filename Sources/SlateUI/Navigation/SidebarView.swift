@@ -3,7 +3,6 @@ import SlateCore
 
 struct SidebarView: View {
     @Environment(\.slateTheme) private var theme
-    @Environment(\.openSettings) private var openSettings
     @Environment(NavigationModel.self) private var navigation
     @Environment(WorkspaceModel.self) private var workspace
     @State private var isSettingsHovered = false
@@ -36,6 +35,15 @@ struct SidebarView: View {
                         navigation.select(.today)
                     }
 
+                    SidebarRow(
+                        title: "Upcoming",
+                        systemImage: "calendar",
+                        count: workspace.upcomingTasks.count,
+                        isSelected: navigation.selection == .upcoming
+                    ) {
+                        navigation.select(.upcoming)
+                    }
+
                     SidebarSectionLabel(
                         "Workspace",
                         trailingSymbol: "plus",
@@ -62,7 +70,12 @@ struct SidebarView: View {
                             ProjectSidebarRow(
                                 project: project,
                                 openTaskCount: openCount,
-                                isSelected: navigation.selection == .project(project.id)
+                                isSelected: navigation.selection == .project(project.id),
+                                onDropBefore: { draggedID in
+                                    withAnimation(SlateMotion.content) {
+                                        workspace.reorderProject(draggedID, before: project.id)
+                                    }
+                                }
                             ) {
                                 navigation.select(.project(project.id))
                             }
@@ -84,6 +97,41 @@ struct SidebarView: View {
                         isSelected: navigation.selection == .statistics
                     ) {
                         navigation.select(.statistics)
+                    }
+
+                    SidebarSectionLabel(
+                        "Smart Views",
+                        trailingSymbol: "plus",
+                        trailingHelp: "New Smart View"
+                    ) {
+                        navigation.presentNewSavedFilter()
+                    }
+
+                    if workspace.savedFilters.isEmpty {
+                        HStack(spacing: SlateSpacing.sm) {
+                            Image(systemName: "line.3.horizontal.decrease.circle")
+                                .font(.system(size: 10))
+                            Text("Save filters as smart views")
+                                .font(SlateFont.micro)
+                            Spacer()
+                        }
+                        .foregroundStyle(theme.palette.textDisabled)
+                        .padding(.leading, 30)
+                        .frame(height: 24)
+                    } else {
+                        ForEach(workspace.savedFilters) { filter in
+                            SavedFilterSidebarRow(
+                                filter: filter,
+                                isSelected: navigation.selection == .savedFilter(filter.id),
+                                onDropBefore: { draggedID in
+                                    withAnimation(SlateMotion.content) {
+                                        workspace.reorderSavedFilter(draggedID, before: filter.id)
+                                    }
+                                }
+                            ) {
+                                navigation.select(.savedFilter(filter.id))
+                            }
+                        }
                     }
 
                     SidebarSectionLabel("Notes")
@@ -169,7 +217,7 @@ struct SidebarView: View {
                 .frame(height: 1)
 
             Button {
-                openSettings()
+                navigation.presentSettings()
             } label: {
                 HStack(spacing: SlateSpacing.md) {
                     Image(systemName: "gearshape")
@@ -318,6 +366,7 @@ private struct ProjectSidebarRow: View {
     let project: Project
     let openTaskCount: Int
     let isSelected: Bool
+    let onDropBefore: ((UUID) -> Void)?
     let action: () -> Void
 
     @Environment(\.slateTheme) private var theme
@@ -361,6 +410,11 @@ private struct ProjectSidebarRow: View {
         .onHover { hovering in
             withAnimation(SlateMotion.hover) { isHovered = hovering }
         }
+        .modifier(SidebarReorderModifier(
+            id: project.id,
+            label: "Move \(project.displayName)",
+            onDropBefore: onDropBefore
+        ))
         .contextMenu {
             Button("Open", action: action)
             Button("Edit Project") { navigation.presentEditProject(project) }
@@ -375,5 +429,130 @@ private struct ProjectSidebarRow: View {
         if isSelected { return theme.accentSoft }
         if isHovered { return theme.palette.hover }
         return .clear
+    }
+}
+
+private struct SavedFilterSidebarRow: View {
+    let filter: SavedFilter
+    let isSelected: Bool
+    let onDropBefore: ((UUID) -> Void)?
+    let action: () -> Void
+
+    @Environment(\.slateTheme) private var theme
+    @Environment(WorkspaceModel.self) private var workspace
+    @Environment(NavigationModel.self) private var navigation
+    @State private var isHovered = false
+
+    private var matchCount: Int {
+        workspace.tasks(matching: filter).count
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: SlateSpacing.md) {
+                Image(systemName: filter.iconName)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Color(hex: filter.colorHex))
+                    .frame(width: 16, height: 16)
+
+                Text(filter.displayName)
+                    .font(SlateFont.small)
+                    .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                if matchCount > 0 {
+                    Text("\(matchCount)")
+                        .font(SlateFont.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? theme.accent : theme.palette.textDisabled)
+                }
+            }
+            .padding(.leading, 28)
+            .padding(.trailing, SlateSpacing.md)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .fill(backgroundColor)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(SlateMotion.hover) { isHovered = hovering }
+        }
+        .modifier(SidebarReorderModifier(
+            id: filter.id,
+            label: "Move \(filter.displayName)",
+            onDropBefore: onDropBefore
+        ))
+        .contextMenu {
+            Button("Open", action: action)
+            Button("Edit Smart View") { navigation.presentEditSavedFilter(filter) }
+            Divider()
+            Button("Delete Smart View", role: .destructive) {
+                if navigation.selection == .savedFilter(filter.id) {
+                    navigation.select(.allTasks)
+                }
+                workspace.deleteSavedFilter(filter)
+            }
+        }
+        .help(filter.summaryDescription)
+    }
+
+    private var backgroundColor: Color {
+        if isSelected { return theme.accentSoft }
+        if isHovered { return theme.palette.hover }
+        return .clear
+    }
+}
+
+/// Adds drag-to-reorder to a sidebar row without making the whole row a drop
+/// target for arbitrary content. Only rows with an `onDropBefore` handler are
+/// draggable, so static destinations keep their simple behaviour.
+private struct SidebarReorderModifier: ViewModifier {
+    let id: UUID
+    let label: String
+    let onDropBefore: ((UUID) -> Void)?
+
+    @Environment(\.slateTheme) private var theme
+    @State private var isTargeted = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onDropBefore {
+            content
+                .draggable(id.uuidString) {
+                    Text(label)
+                        .font(SlateFont.smallMedium)
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: SlateRadius.sm)
+                                .fill(theme.palette.raised)
+                        )
+                }
+                .dropDestination(for: String.self) { items, _ in
+                    guard let raw = items.first,
+                          let draggedID = UUID(uuidString: raw),
+                          draggedID != id else { return false }
+                    onDropBefore(draggedID)
+                    return true
+                } isTargeted: { targeted in
+                    withAnimation(SlateMotion.hover) { isTargeted = targeted }
+                }
+                .overlay(alignment: .top) {
+                    if isTargeted {
+                        Rectangle()
+                            .fill(theme.accent)
+                            .frame(height: 2)
+                            .padding(.horizontal, 4)
+                    }
+                }
+        } else {
+            content
+        }
     }
 }

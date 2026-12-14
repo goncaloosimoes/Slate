@@ -12,6 +12,8 @@ struct ContentRouter: View {
                 InboxView()
             case .today:
                 TodayView()
+            case .upcoming:
+                UpcomingView()
             case .projects:
                 ProjectsView()
             case .allTasks:
@@ -26,6 +28,8 @@ struct ContentRouter: View {
                 } else {
                     ProjectsView()
                 }
+            case .savedFilter(let id):
+                SavedFilterView(filterID: id)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

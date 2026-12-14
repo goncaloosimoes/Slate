@@ -298,158 +298,537 @@ struct QuickSearchSheet: View {
     @Environment(NavigationModel.self) private var navigation
 
     @State private var query: String = ""
+    @State private var criteria = SearchFilterCriteria(status: .all)
+    @State private var selectedIndex: Int = 0
+    @State private var scrollTrigger: Int = 0
+    @State private var keyMonitor: Any?
+    @FocusState private var isSearchFocused: Bool
 
-    private var results: WorkspaceSearchResults {
-        workspace.search(query: query)
+    private struct SearchHit: Identifiable {
+        let id: String
+        let title: String
+        let subtitle: String
+        let icon: String
+        let tint: Color
+        let section: String
+        let action: () -> Void
+    }
+
+    private var effectiveCriteria: SearchFilterCriteria {
+        var value = criteria
+        value.query = query
+        return value
+    }
+
+    private var hits: [SearchHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasFilters = criteria.hasActiveFilters
+        if trimmed.isEmpty && !hasFilters {
+            return recentHits
+        }
+
+        let results = workspace.advancedSearch(effectiveCriteria)
+        var hits: [SearchHit] = []
+
+        for task in results.tasks {
+            hits.append(SearchHit(
+                id: "task.\(task.id.uuidString)",
+                title: task.displayTitle,
+                subtitle: taskSubtitle(task),
+                icon: task.isCompleted ? "checkmark.circle.fill" : (task.status == .inProgress ? "circle.dotted" : "circle"),
+                tint: task.isCompleted ? theme.palette.success : theme.accent,
+                section: "Tasks",
+                action: { [weak navigation] in
+                    guard let navigation else { return }
+                    if let projectID = task.projectID {
+                        navigation.select(.project(projectID))
+                    } else if task.isInbox {
+                        navigation.select(.inbox)
+                    } else {
+                        navigation.select(.allTasks)
+                    }
+                    navigation.openTask(task.id)
+                    workspace.recordRecentItem(
+                        id: task.id,
+                        kind: .task,
+                        title: task.displayTitle,
+                        subtitle: taskSubtitle(task)
+                    )
+                }
+            ))
+        }
+
+        for note in results.notes {
+            hits.append(SearchHit(
+                id: "note.\(note.id.uuidString)",
+                title: note.displayTitle,
+                subtitle: note.excerpt.isEmpty ? "Empty note" : note.excerpt,
+                icon: note.isFavorite ? "star.fill" : "note.text",
+                tint: note.isFavorite ? theme.palette.warning : theme.accent,
+                section: "Notes",
+                action: { [weak navigation] in
+                    navigation?.openNote(note.id)
+                    workspace.recordRecentItem(
+                        id: note.id,
+                        kind: .note,
+                        title: note.displayTitle,
+                        subtitle: note.excerpt.isEmpty ? "Note" : note.excerpt
+                    )
+                }
+            ))
+        }
+
+        for project in results.projects {
+            hits.append(SearchHit(
+                id: "project.\(project.id.uuidString)",
+                title: project.displayName,
+                subtitle: project.summary.isEmpty ? "Project" : project.summary,
+                icon: project.iconName,
+                tint: Color(hex: project.accentHex),
+                section: "Projects",
+                action: { [weak navigation] in
+                    navigation?.select(.project(project.id))
+                    workspace.recordRecentItem(
+                        id: project.id,
+                        kind: .project,
+                        title: project.displayName,
+                        subtitle: project.summary.isEmpty ? "Project" : project.summary
+                    )
+                }
+            ))
+        }
+
+        for tag in results.tags where criteria.tagID == nil {
+            hits.append(SearchHit(
+                id: "tag.\(tag.id.uuidString)",
+                title: tag.displayName,
+                subtitle: "Filter tasks by this tag",
+                icon: "tag",
+                tint: Color(hex: tag.colorHex),
+                section: "Tags",
+                action: { criteria.tagID = tag.id; query = "" }
+            ))
+        }
+
+        return hits
+    }
+
+    private var recentHits: [SearchHit] {
+        workspace.recentItems.compactMap { recent -> SearchHit? in
+            switch recent.kind {
+            case .task:
+                guard let task = workspace.findTask(id: recent.id) else { return nil }
+                return SearchHit(
+                    id: "recent.task.\(recent.id.uuidString)",
+                    title: recent.title,
+                    subtitle: recent.subtitle,
+                    icon: task.isCompleted ? "checkmark.circle.fill" : "circle",
+                    tint: task.isCompleted ? theme.palette.success : theme.accent,
+                    section: "Recent",
+                    action: { [weak navigation] in
+                        navigation?.openTask(task.id)
+                        workspace.recordRecentItem(id: task.id, kind: .task, title: task.displayTitle, subtitle: recent.subtitle)
+                    }
+                )
+            case .note:
+                guard workspace.findNote(id: recent.id) != nil else { return nil }
+                return SearchHit(
+                    id: "recent.note.\(recent.id.uuidString)",
+                    title: recent.title,
+                    subtitle: recent.subtitle,
+                    icon: "note.text",
+                    tint: theme.accent,
+                    section: "Recent",
+                    action: { [weak navigation] in
+                        navigation?.openNote(recent.id)
+                        workspace.recordRecentItem(id: recent.id, kind: .note, title: recent.title, subtitle: recent.subtitle)
+                    }
+                )
+            case .project:
+                guard workspace.findProject(id: recent.id) != nil else { return nil }
+                return SearchHit(
+                    id: "recent.project.\(recent.id.uuidString)",
+                    title: recent.title,
+                    subtitle: recent.subtitle,
+                    icon: "square.stack.3d.up",
+                    tint: theme.accent,
+                    section: "Recent",
+                    action: { [weak navigation] in
+                        navigation?.select(.project(recent.id))
+                        workspace.recordRecentItem(id: recent.id, kind: .project, title: recent.title, subtitle: recent.subtitle)
+                    }
+                )
+            }
+        }
+    }
+
+    private var isShowingRecents: Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !criteria.hasActiveFilters
+    }
+
+    private func taskSubtitle(_ task: TaskItem) -> String {
+        if task.isCompleted { return "Completed" }
+        if let projectID = task.projectID, let project = workspace.findProject(id: projectID) {
+            return project.displayName
+        }
+        if task.isInbox { return "Inbox" }
+        return "No project"
+    }
+
+    private var clampedIndex: Int {
+        guard !hits.isEmpty else { return 0 }
+        return min(max(selectedIndex, 0), hits.count - 1)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: SlateSpacing.md) {
-                SlateSearchField("Search tasks, notes, projects…", text: $query)
-                SlateIconButton(systemImage: "xmark", help: "Close", size: 24) {
-                    dismiss()
-                }
-            }
-            .padding(SlateSpacing.lg)
+        let visibleHits = hits
+        let selected = visibleHits.isEmpty ? 0 : min(max(selectedIndex, 0), visibleHits.count - 1)
 
+        return VStack(spacing: 0) {
+            searchHeader
+            filterBar
             Rectangle().fill(theme.palette.border).frame(height: 1)
 
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                VStack(spacing: SlateSpacing.sm) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 20))
-                        .foregroundStyle(theme.palette.textDisabled)
-                    Text("Jump to anything in Slate")
-                        .font(SlateFont.bodyMedium)
-                        .foregroundStyle(theme.palette.textSecondary)
-                    Text("Search across tasks, Markdown notes, projects and tags.")
-                        .font(SlateFont.small)
-                        .foregroundStyle(theme.palette.textTertiary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 220)
-            } else if results.isEmpty {
-                VStack(spacing: SlateSpacing.sm) {
-                    Text("No matches for \"\(query)\"")
-                        .font(SlateFont.bodyMedium)
-                        .foregroundStyle(theme.palette.textSecondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 220)
+            if visibleHits.isEmpty {
+                emptyState
             } else {
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: SlateSpacing.lg) {
-                        if !results.projects.isEmpty {
-                            searchGroup("Projects") {
-                                ForEach(results.projects) { project in
-                                    searchRow(
-                                        title: project.displayName,
-                                        subtitle: project.summary.isEmpty ? "Project" : project.summary,
-                                        icon: project.iconName,
-                                        tint: Color(hex: project.accentHex)
-                                    ) {
-                                        navigation.select(.project(project.id))
-                                        dismiss()
-                                    }
-                                }
-                            }
-                        }
+                resultList(visibleHits, selected: selected)
+            }
 
-                        if !results.tasks.isEmpty {
-                            searchGroup("Tasks") {
-                                ForEach(results.tasks.prefix(12)) { task in
-                                    searchRow(
-                                        title: task.displayTitle,
-                                        subtitle: task.isCompleted ? "Completed" : (task.projectID.flatMap { workspace.findProject(id: $0)?.displayName } ?? (task.isInbox ? "Inbox" : "Task")),
-                                        icon: task.isCompleted ? "checkmark.circle.fill" : "circle",
-                                        tint: task.isCompleted ? theme.palette.success : theme.accent
-                                    ) {
-                                        if let projectID = task.projectID {
-                                            navigation.select(.project(projectID))
-                                        } else if task.isInbox {
-                                            navigation.select(.inbox)
-                                        } else {
-                                            navigation.select(.allTasks)
-                                        }
-                                        navigation.openTask(task.id)
-                                        dismiss()
-                                    }
-                                }
-                            }
-                        }
+            Rectangle().fill(theme.palette.border).frame(height: 1)
+            footer(resultCount: visibleHits.count)
+        }
+        .frame(width: 660)
+        .background(theme.palette.background)
+        .onChange(of: query) { _, _ in resetSelection() }
+        .onChange(of: criteria) { _, _ in resetSelection() }
+        .onAppear {
+            DispatchQueue.main.async { isSearchFocused = true }
+            installKeyMonitor()
+        }
+        .onDisappear(perform: removeKeyMonitor)
+    }
 
-                        if !results.notes.isEmpty {
-                            searchGroup("Notes") {
-                                ForEach(results.notes.prefix(12)) { note in
-                                    searchRow(
-                                        title: note.displayTitle,
-                                        subtitle: note.excerpt.isEmpty ? "Empty note" : note.excerpt,
-                                        icon: "note.text",
-                                        tint: theme.accent
-                                    ) {
-                                        navigation.openNote(note.id)
-                                        dismiss()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(SlateSpacing.lg)
+    private var searchHeader: some View {
+        HStack(spacing: SlateSpacing.lg) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(theme.accent)
+                .frame(width: 18)
+
+            TextField("Search tasks, notes, projects, tags…", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(theme.palette.textPrimary)
+                .focused($isSearchFocused)
+                .accessibilityIdentifier("search-field")
+                .onSubmit { activateSelected() }
+                .onKeyPress(.downArrow) {
+                    moveSelection(by: 1)
+                    return .handled
                 }
-                .frame(maxHeight: 360)
+                .onKeyPress(.upArrow) {
+                    moveSelection(by: -1)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    dismiss()
+                    return .handled
+                }
+
+            Text("⌘K")
+                .font(SlateFont.micro)
+                .foregroundStyle(theme.palette.textDisabled)
+                .padding(.horizontal, 5)
+                .frame(height: 18)
+                .background(
+                    RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
+                        .fill(theme.palette.raised)
+                )
+
+            SlateIconButton(systemImage: "xmark", help: "Close (Esc)", size: 24) {
+                dismiss()
             }
         }
-        .frame(width: 540)
-        .background(theme.palette.background)
+        .padding(.horizontal, SlateSpacing.xl)
+        .padding(.top, SlateSpacing.lg)
+        .padding(.bottom, SlateSpacing.md)
     }
 
-    private func searchGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: SlateSpacing.xs) {
-            Text(title.uppercased())
-                .font(SlateFont.micro)
-                .tracking(0.7)
+    private var filterBar: some View {
+        HStack(spacing: SlateSpacing.sm) {
+            filterMenu("Status", icon: "circle.dashed", active: criteria.status != .all, value: criteria.status.displayName) {
+                Button("All") { criteria.status = .all }
+                ForEach(FilterStatusScope.allCases, id: \.self) { scope in
+                    Button(scope.displayName) { criteria.status = scope }
+                }
+            }
+
+            filterMenu("Priority", icon: "flag", active: criteria.priority != nil, value: criteria.priority?.displayName) {
+                Button("Any priority") { criteria.priority = nil }
+                ForEach(TaskPriority.allCases, id: \.self) { priority in
+                    Button(priority.displayName) { criteria.priority = priority }
+                }
+            }
+
+            if !workspace.tags.isEmpty {
+                filterMenu("Tag", icon: "tag", active: criteria.tagID != nil, value: workspace.tags.first { $0.id == criteria.tagID }?.displayName) {
+                    Button("Any tag") { criteria.tagID = nil }
+                    ForEach(workspace.tags) { tag in
+                        Button(tag.displayName) { criteria.tagID = tag.id }
+                    }
+                }
+            }
+
+            if !workspace.projects.isEmpty {
+                filterMenu("Project", icon: "square.stack.3d.up", active: criteria.projectID != nil, value: workspace.projects.first { $0.id == criteria.projectID }?.displayName) {
+                    Button("Any project") { criteria.projectID = nil }
+                    ForEach(workspace.projects) { project in
+                        Button(project.displayName) { criteria.projectID = project.id }
+                    }
+                }
+            }
+
+            filterMenu("Dates", icon: "calendar", active: criteria.dueScope != .any, value: criteria.dueScope == .any ? nil : criteria.dueScope.displayName) {
+                ForEach(FilterDueScope.allCases, id: \.self) { scope in
+                    Button(scope.displayName) { criteria.dueScope = scope }
+                }
+            }
+
+            if criteria.hasActiveFilters {
+                Button {
+                    clearFilters()
+                } label: {
+                    Text("Clear")
+                        .font(SlateFont.captionMedium)
+                        .foregroundStyle(theme.palette.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear all filters")
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SlateSpacing.xl)
+        .padding(.bottom, SlateSpacing.md)
+        .frame(height: 32)
+    }
+
+    private func filterMenu(
+        _ title: String,
+        icon: String,
+        active: Bool,
+        value: String?,
+        @ViewBuilder content: () -> some View
+    ) -> some View {
+        Menu(content: content) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .medium))
+                Text(value ?? title)
+                    .font(SlateFont.captionMedium)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+            }
+            .foregroundStyle(active ? theme.accent : theme.palette.textSecondary)
+            .padding(.horizontal, 7)
+            .frame(height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
+                    .fill(active ? theme.accentSoft : theme.palette.raised)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
+                    .strokeBorder(active ? theme.selectionBorder : theme.palette.border, lineWidth: 1)
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel("Filter by \(title)")
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        VStack(spacing: SlateSpacing.sm) {
+            Image(systemName: isShowingRecents ? "clock.arrow.circlepath" : "magnifyingglass")
+                .font(.system(size: 20))
+                .foregroundStyle(theme.palette.textDisabled)
+            Text(isShowingRecents ? "Search everything, or filter below" : "No matches")
+                .font(SlateFont.bodyMedium)
+                .foregroundStyle(theme.palette.textSecondary)
+            Text(isShowingRecents
+                 ? "Try tag:urgent, project:orbit, priority:high, due:today or is:overdue."
+                 : "Try adjusting the query or filters.")
+                .font(SlateFont.small)
                 .foregroundStyle(theme.palette.textTertiary)
-                .padding(.horizontal, SlateSpacing.sm)
-            content()
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
+    }
+
+    private func resultList(_ visibleHits: [SearchHit], selected: Int) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(visibleHits.enumerated()), id: \.element.id) { index, hit in
+                        if index == 0 || visibleHits[index - 1].section != hit.section {
+                            Text(hit.section.uppercased())
+                                .font(SlateFont.micro)
+                                .tracking(0.7)
+                                .foregroundStyle(theme.palette.textTertiary)
+                                .padding(.horizontal, SlateSpacing.sm)
+                                .padding(.top, index == 0 ? 0 : SlateSpacing.sm)
+                        }
+                        searchRow(hit, isSelected: index == selected)
+                            .id(hit.id)
+                            .onHover { hovering in
+                                if hovering { selectedIndex = index }
+                            }
+                    }
+                }
+                .padding(SlateSpacing.sm)
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: 340)
+            .onChange(of: scrollTrigger) { _, _ in
+                guard visibleHits.indices.contains(selected) else { return }
+                withAnimation(SlateMotion.selection) {
+                    proxy.scrollTo(visibleHits[selected].id, anchor: .center)
+                }
+            }
         }
     }
 
-    private func searchRow(
-        title: String,
-        subtitle: String,
-        icon: String,
-        tint: Color,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
+    private func searchRow(_ hit: SearchHit, isSelected: Bool) -> some View {
+        Button {
+            activate(hit)
+        } label: {
             HStack(spacing: SlateSpacing.md) {
-                Image(systemName: icon)
+                Image(systemName: hit.icon)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(hit.tint)
                     .frame(width: 20)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    Text(hit.title)
                         .font(SlateFont.bodyMedium)
                         .foregroundStyle(theme.palette.textPrimary)
                         .lineLimit(1)
-                    Text(subtitle)
+                    Text(hit.subtitle)
                         .font(SlateFont.caption)
                         .foregroundStyle(theme.palette.textSecondary)
                         .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: SlateSpacing.md)
 
                 Image(systemName: "return")
-                    .font(.system(size: 10))
+                    .font(.system(size: 9))
                     .foregroundStyle(theme.palette.textDisabled)
+                    .opacity(isSelected ? 1 : 0)
             }
             .padding(.horizontal, SlateSpacing.md)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: SlateRadius.sm).fill(theme.palette.surface))
-            .overlay(RoundedRectangle(cornerRadius: SlateRadius.sm).strokeBorder(theme.palette.border, lineWidth: 1))
+            .frame(height: 42)
+            .background(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .fill(isSelected ? theme.accentSoft : .clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .strokeBorder(isSelected ? theme.selectionBorder : .clear, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(hit.title), \(hit.subtitle)")
+    }
+
+    private func footer(resultCount: Int) -> some View {
+        HStack(spacing: SlateSpacing.lg) {
+            hint("↑↓", "Navigate")
+            hint("↵", "Open")
+            hint("esc", "Close")
+            Spacer()
+            if resultCount > 0 {
+                Text("\(resultCount) \(resultCount == 1 ? "result" : "results")")
+                    .font(SlateFont.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.palette.textDisabled)
+            }
+        }
+        .padding(.horizontal, SlateSpacing.xl)
+        .padding(.vertical, SlateSpacing.md)
+    }
+
+    private func hint(_ key: String, _ label: String) -> some View {
+        HStack(spacing: SlateSpacing.xs) {
+            ShortcutKeyCap(text: key)
+            Text(label)
+                .font(SlateFont.caption)
+                .foregroundStyle(theme.palette.textTertiary)
+        }
+    }
+
+    private func resetSelection() {
+        selectedIndex = 0
+        scrollTrigger += 1
+    }
+
+    private func clearFilters() {
+        criteria = SearchFilterCriteria(status: .all)
+        resetSelection()
+    }
+
+    private func moveSelection(by delta: Int) {
+        let count = hits.count
+        guard count > 0 else { return }
+        selectedIndex = (clampedIndex + delta + count) % count
+        scrollTrigger += 1
+    }
+
+    private func activateSelected() {
+        let visibleHits = hits
+        guard !visibleHits.isEmpty else { return }
+        activate(visibleHits[clampedIndex])
+    }
+
+    private func activate(_ hit: SearchHit) {
+        hit.action()
+        dismiss()
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if let textView = NSApp.keyWindow?.firstResponder as? NSTextView,
+               textView.hasMarkedText() {
+                return event
+            }
+
+            switch event.keyCode {
+            case 125:
+                moveSelection(by: 1)
+                return nil
+            case 126:
+                moveSelection(by: -1)
+                return nil
+            case 36, 76:
+                activateSelected()
+                return nil
+            case 53:
+                dismiss()
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
     }
 }
 

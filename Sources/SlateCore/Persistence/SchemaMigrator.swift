@@ -12,7 +12,7 @@ public enum PersistenceMigrationError: LocalizedError {
 }
 
 public enum SchemaMigrator {
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     public static func migrate(_ database: SQLiteDatabase) throws {
         let version = database.userVersion
@@ -22,10 +22,18 @@ public enum SchemaMigrator {
         guard version < currentVersion else { return }
 
         try database.transaction {
-            for statement in versionOneStatements {
-                try database.execute(statement)
+            if version < 1 {
+                for statement in versionOneStatements {
+                    try database.execute(statement)
+                }
+                database.userVersion = 1
             }
-            database.userVersion = 1
+            if version < 2 {
+                for statement in versionTwoStatements {
+                    try database.execute(statement)
+                }
+                database.userVersion = 2
+            }
         }
     }
 
@@ -180,5 +188,26 @@ public enum SchemaMigrator {
         "CREATE INDEX IF NOT EXISTS idx_attachments_note ON attachments(note_id);",
         "CREATE INDEX IF NOT EXISTS idx_attachments_inbox ON attachments(is_inbox);",
         "CREATE INDEX IF NOT EXISTS idx_reminders_pending ON reminders(delivered_at, remind_at);"
+    ]
+
+    private static let versionTwoStatements: [String] = [
+        """
+        CREATE TABLE IF NOT EXISTS saved_filters (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            icon_name TEXT NOT NULL DEFAULT 'line.3.horizontal.decrease.circle',
+            color_hex TEXT NOT NULL DEFAULT '#8B8EFB',
+            status_scope TEXT NOT NULL DEFAULT 'open' CHECK (status_scope IN ('open', 'inProgress', 'done', 'all')),
+            priority TEXT CHECK (priority IS NULL OR priority IN ('none', 'low', 'medium', 'high')),
+            tag_id TEXT REFERENCES tags(id) ON DELETE SET NULL,
+            project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+            due_scope TEXT NOT NULL DEFAULT 'any' CHECK (due_scope IN ('any', 'overdue', 'today', 'upcoming', 'thisWeek', 'noDate')),
+            search_query TEXT NOT NULL DEFAULT '',
+            sort_order REAL NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_saved_filters_order ON saved_filters(sort_order);"
     ]
 }

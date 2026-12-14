@@ -43,9 +43,14 @@ public enum AttachmentStoreError: LocalizedError {
 public protocol AttachmentFileStore: Sendable {
     var rootURL: URL { get }
     func importFile(from sourceURL: URL) throws -> StoredAttachment
+    func importData(_ data: Data, originalName: String, uti: String?) throws -> StoredAttachment
+    func read(relativePath: String) throws -> Data
     func fileURL(forRelativePath relativePath: String) throws -> URL
     func remove(relativePath: String) throws
     func exists(relativePath: String) -> Bool
+    func stashForUndo(relativePath: String) throws -> String?
+    func restoreFromUndo(stashName: String, toRelativePath relativePath: String) throws
+    func purgeUndoStash(stashName: String)
 }
 
 /// Copies imported files into an application-managed directory. Only relative
@@ -102,6 +107,40 @@ public final class FileAttachmentStore: AttachmentFileStore, @unchecked Sendable
         )
     }
 
+    public func importData(_ data: Data, originalName: String, uti: String?) throws -> StoredAttachment {
+        let rawExtension = (originalName as NSString).pathExtension
+        let resolvedUTI = uti
+            ?? UTType(filenameExtension: rawExtension)?.identifier
+            ?? "public.data"
+        let kind = AttachmentKind(uti: resolvedUTI, fallbackExtension: rawExtension)
+
+        let containerName = UUID().uuidString
+        let containerURL = rootURL.appendingPathComponent(containerName, isDirectory: true)
+        try fileManager.createDirectory(at: containerURL, withIntermediateDirectories: true)
+
+        let safeName = Self.sanitizedFileName(originalName)
+        let destination = containerURL.appendingPathComponent(safeName, isDirectory: false)
+        do {
+            try data.write(to: destination, options: .atomic)
+        } catch {
+            try? fileManager.removeItem(at: containerURL)
+            throw AttachmentStoreError.copyFailed(error.localizedDescription)
+        }
+
+        return StoredAttachment(
+            fileName: safeName,
+            originalName: originalName,
+            uti: resolvedUTI,
+            byteSize: Int64(data.count),
+            relativePath: "\(containerName)/\(safeName)",
+            kind: kind
+        )
+    }
+
+    public func read(relativePath: String) throws -> Data {
+        try Data(contentsOf: fileURL(forRelativePath: relativePath))
+    }
+
     public func fileURL(forRelativePath relativePath: String) throws -> URL {
         guard !relativePath.isEmpty,
               !relativePath.hasPrefix("/"),
@@ -129,6 +168,39 @@ public final class FileAttachmentStore: AttachmentFileStore, @unchecked Sendable
     public func exists(relativePath: String) -> Bool {
         guard let url = try? fileURL(forRelativePath: relativePath) else { return false }
         return fileManager.fileExists(atPath: url.path)
+    }
+
+    public func stashForUndo(relativePath: String) throws -> String? {
+        let source = try fileURL(forRelativePath: relativePath)
+        guard fileManager.fileExists(atPath: source.path) else { return nil }
+        let trashDir = rootURL.appendingPathComponent(".undo-trash", isDirectory: true)
+        try fileManager.createDirectory(at: trashDir, withIntermediateDirectories: true)
+        let stashName = "\(UUID().uuidString)-\(source.lastPathComponent)"
+        let destination = trashDir.appendingPathComponent(stashName, isDirectory: false)
+        try fileManager.moveItem(at: source, to: destination)
+        let container = source.deletingLastPathComponent()
+        if (try? fileManager.contentsOfDirectory(atPath: container.path).isEmpty) == true {
+            try? fileManager.removeItem(at: container)
+        }
+        return stashName
+    }
+
+    public func restoreFromUndo(stashName: String, toRelativePath relativePath: String) throws {
+        let destination = try fileURL(forRelativePath: relativePath)
+        let trashFile = rootURL.appendingPathComponent(".undo-trash", isDirectory: true)
+            .appendingPathComponent(stashName, isDirectory: false)
+        guard fileManager.fileExists(atPath: trashFile.path) else { return }
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fileManager.fileExists(atPath: destination.path) {
+            try fileManager.removeItem(at: destination)
+        }
+        try fileManager.moveItem(at: trashFile, to: destination)
+    }
+
+    public func purgeUndoStash(stashName: String) {
+        let trashFile = rootURL.appendingPathComponent(".undo-trash", isDirectory: true)
+            .appendingPathComponent(stashName, isDirectory: false)
+        try? fileManager.removeItem(at: trashFile)
     }
 
     private static func sanitizedFileName(_ name: String) -> String {

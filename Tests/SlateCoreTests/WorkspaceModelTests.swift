@@ -193,4 +193,135 @@ struct WorkspaceModelTests {
         #expect(workspace.attachments.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: storedURL.path))
     }
+
+    @Test("Weekly weekday recurrence and previewDates generate deterministic schedules")
+    func weeklyWeekdayRecurrenceAndPreview() throws {
+        let calendar = TestSupport.calendar()
+        // 2026-05-12 is a Tuesday (weekday = 3)
+        let tuesday = TestSupport.date(2026, 5, 12, 9)
+        let rule = RecurrenceRule(
+            taskID: UUID(),
+            frequency: .weekly,
+            interval: 1,
+            weekdays: [2, 4, 6] // Mon, Wed, Fri
+        )
+
+        let preview = rule.previewDates(startingFrom: tuesday, count: 4, calendar: calendar)
+        #expect(preview.count == 4)
+        // Next after Tuesday should be Wednesday (4), then Friday (6), then Monday (2), then Wednesday (4)
+        #expect(calendar.component(.weekday, from: preview[0]) == 4)
+        #expect(calendar.component(.weekday, from: preview[1]) == 6)
+        #expect(calendar.component(.weekday, from: preview[2]) == 2)
+        #expect(calendar.component(.weekday, from: preview[3]) == 4)
+    }
+
+    @Test("Undo restores deleted tasks, notes, projects, folders and attachments")
+    func undoDeletionWorkflows() throws {
+        let dependencies = try AppDependencies.ephemeral()
+        let sourceDir = try TestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: sourceDir) }
+        let fileURL = sourceDir.appendingPathComponent("brief.txt")
+        try Data("Brief".utf8).write(to: fileURL)
+
+        let workspace = WorkspaceModel(
+            dependencies: dependencies,
+            calendar: TestSupport.calendar(),
+            now: { TestSupport.date(2026, 5, 12, 10) }
+        )
+        workspace.load()
+
+        let project = try #require(workspace.createProject(name: "Alpha"))
+        let folder = try #require(workspace.createFolder(name: "Docs"))
+        let task = try #require(workspace.createTask(title: "Keep me", projectID: project.id))
+        let note = try #require(workspace.createNote(title: "Spec", bodyMarkdown: "Hello", folderID: folder.id, projectID: project.id))
+        let attachment = try #require(workspace.importAttachment(from: fileURL, noteID: note.id))
+        let storedURL = try #require(workspace.attachmentURL(for: attachment))
+
+        // Delete task -> undo
+        workspace.deleteTask(task)
+        #expect(workspace.tasks.isEmpty)
+        #expect(workspace.canUndo)
+        workspace.undo()
+        #expect(workspace.tasks.count == 1)
+
+        // Delete note (with attachment) -> undo
+        workspace.deleteNote(note)
+        #expect(workspace.notes.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: storedURL.path))
+        workspace.undo()
+        #expect(workspace.notes.count == 1)
+        #expect(workspace.attachments.count == 1)
+        #expect(FileManager.default.fileExists(atPath: storedURL.path))
+
+        // Delete project -> undo restores project and task/note links
+        workspace.deleteProject(project)
+        #expect(workspace.projects.isEmpty)
+        #expect(workspace.findTask(id: task.id)?.projectID == nil)
+        workspace.undo()
+        #expect(workspace.projects.count == 1)
+        #expect(workspace.findTask(id: task.id)?.projectID == project.id)
+        #expect(workspace.findNote(id: note.id)?.projectID == project.id)
+
+        // Delete folder -> undo restores folder and note membership
+        workspace.deleteFolder(folder)
+        #expect(workspace.folders.isEmpty)
+        #expect(workspace.findNote(id: note.id)?.folderID == nil)
+        workspace.undo()
+        #expect(workspace.folders.count == 1)
+        #expect(workspace.findNote(id: note.id)?.folderID == folder.id)
+    }
+
+    @Test("Bulk actions, reordering, saved filters, advanced search and backup work end-to-end")
+    func organizationSearchAndBackup() throws {
+        let dependencies = try AppDependencies.ephemeral()
+        let calendar = TestSupport.calendar()
+        let current = TestSupport.date(2026, 5, 12, 12)
+        let workspace = WorkspaceModel(
+            dependencies: dependencies,
+            calendar: calendar,
+            now: { current }
+        )
+        workspace.load()
+
+        let proj = try #require(workspace.createProject(name: "Core"))
+        let tag = try #require(workspace.createTag(name: "Urgent", colorHex: "#F06A63"))
+        let t1 = try #require(workspace.createTask(title: "Fix crash", priority: .high, dueAt: TestSupport.date(2026, 5, 10, 12)))
+        let t2 = try #require(workspace.createTask(title: "Write docs", priority: .low, dueAt: TestSupport.date(2026, 5, 14, 12)))
+
+        // Bulk priority, tag, move, complete
+        workspace.bulkSetPriority(ids: [t1.id, t2.id], priority: .medium)
+        workspace.bulkAddTag(ids: [t1.id, t2.id], tag: tag)
+        workspace.bulkMoveTasks(ids: [t1.id, t2.id], toProject: proj.id, listID: nil, isInbox: false)
+        #expect(workspace.findTask(id: t1.id)?.priority == .medium)
+        #expect(workspace.findTask(id: t2.id)?.tagIDs == [tag.id])
+        #expect(workspace.findTask(id: t1.id)?.projectID == proj.id)
+
+        // Reorder tasks
+        workspace.reorderTask(t2.id, before: t1.id, in: [t1, t2])
+        #expect(workspace.tasks.first?.id == t2.id)
+
+        // Saved filter
+        let overdueFilter = try #require(workspace.createSavedFilter(name: "Overdue Urgent", tagID: tag.id, dueScope: .overdue))
+        #expect(workspace.tasks(matching: overdueFilter).map(\.id) == [t1.id])
+
+        // Advanced search with inline operator
+        let searchResults = workspace.advancedSearch(SearchFilterCriteria(query: "tag:urgent is:overdue fix"))
+        #expect(searchResults.tasks.map(\.id) == [t1.id])
+
+        // Missed reminders
+        workspace.setReminder(for: t1.id, remindAt: TestSupport.date(2026, 5, 12, 11))
+        #expect(workspace.missedReminders.count == 1)
+        workspace.handleNotificationAction(taskID: t1.id, action: .snooze1Hour)
+        #expect(workspace.missedReminders.isEmpty)
+
+        // Backup & restore (replace)
+        let backupData = try workspace.exportBackupData()
+        workspace.deleteTask(t1)
+        workspace.deleteTask(t2)
+        #expect(workspace.tasks.isEmpty)
+        try workspace.restoreBackup(from: backupData, mode: .replace)
+        #expect(workspace.tasks.count == 2)
+        #expect(workspace.savedFilters.count == 1)
+        _ = current
+    }
 }
