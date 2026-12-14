@@ -406,9 +406,8 @@ struct RecurrenceEditorView: View {
 
                 if !preview.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("NEXT OCCURRENCES")
+                        Text("Next occurrences")
                             .font(SlateFont.micro)
-                            .tracking(0.6)
                             .foregroundStyle(theme.palette.textTertiary)
                         ForEach(Array(preview.enumerated()), id: \.offset) { _, date in
                             HStack(spacing: 6) {

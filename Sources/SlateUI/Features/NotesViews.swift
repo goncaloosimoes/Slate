@@ -126,9 +126,8 @@ struct NotesView: View {
                     scopeRow(title: "Unfiled", icon: "doc", count: workspace.unfiledNotes.count, target: .unfiled)
 
                     HStack {
-                        Text("FOLDERS")
+                        Text("Folders")
                             .font(SlateFont.micro)
-                            .tracking(0.7)
                             .foregroundStyle(theme.palette.textTertiary)
                         Spacer()
                         SlateIconButton(systemImage: "plus", help: "New Folder", size: 18) {
@@ -194,7 +193,7 @@ struct NotesView: View {
         } label: {
             HStack(spacing: SlateSpacing.sm) {
                 Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(isSelected ? theme.accent : theme.palette.textTertiary)
                     .frame(width: 15)
                 Text(title)
@@ -365,7 +364,7 @@ private struct FolderTreeRow: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "folder")
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(isSelected ? theme.accent : theme.palette.textTertiary)
                             Text(tree.folder.displayName)
                                 .font(SlateFont.small)
@@ -460,7 +459,7 @@ private struct NoteListRow: View {
                 HStack(spacing: SlateSpacing.xs) {
                     if note.isFavorite {
                         Image(systemName: "star.fill")
-                            .font(.system(size: 10))
+                            .font(.system(size: 12))
                             .foregroundStyle(theme.palette.warning)
                     }
                     Text(note.displayTitle)
@@ -694,7 +693,7 @@ private struct NoteEditorView: View {
                 }
             } label: {
                 Image(systemName: "checklist")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(theme.palette.textSecondary)
                     .frame(width: 26, height: 26)
             }
@@ -723,7 +722,7 @@ private struct NoteEditorView: View {
     private func toolbarPill(icon: String, text: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 11))
+                .font(.system(size: 12))
             Text(text)
                 .font(SlateFont.captionMedium)
                 .lineLimit(1)

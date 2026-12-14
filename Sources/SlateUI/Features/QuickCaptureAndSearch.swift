@@ -672,9 +672,8 @@ struct QuickSearchSheet: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(visibleHits.enumerated()), id: \.element.id) { index, hit in
                         if index == 0 || visibleHits[index - 1].section != hit.section {
-                            Text(hit.section.uppercased())
+                            Text(hit.section)
                                 .font(SlateFont.micro)
-                                .tracking(0.7)
                                 .foregroundStyle(theme.palette.textTertiary)
                                 .padding(.horizontal, SlateSpacing.sm)
                                 .padding(.top, index == 0 ? 0 : SlateSpacing.sm)

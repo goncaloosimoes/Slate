@@ -221,7 +221,7 @@ struct SidebarView: View {
             } label: {
                 HStack(spacing: SlateSpacing.md) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(theme.palette.textTertiary)
                         .frame(width: 16, height: 16)
 
@@ -268,7 +268,7 @@ private struct SidebarQuickAction: View {
         Button(action: action) {
             HStack(spacing: SlateSpacing.sm) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(theme.palette.textTertiary)
                 Text(title)
                     .font(SlateFont.small)
@@ -313,7 +313,7 @@ private struct ProjectsDisclosureRow: View {
             Button(action: onSelect) {
                 HStack(spacing: SlateSpacing.md) {
                     Image(systemName: "square.stack.3d.up")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(isSelected ? theme.accent : theme.palette.textTertiary)
                         .frame(width: 16, height: 16)
 
@@ -332,7 +332,7 @@ private struct ProjectsDisclosureRow: View {
             if hasProjects {
                 Button(action: onToggle) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.palette.textTertiary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         .frame(width: 26, height: SlateLayout.rowHeight)
@@ -451,7 +451,7 @@ private struct SavedFilterSidebarRow: View {
         Button(action: action) {
             HStack(spacing: SlateSpacing.md) {
                 Image(systemName: filter.iconName)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color(hex: filter.colorHex))
                     .frame(width: 16, height: 16)
 

@@ -96,7 +96,7 @@ struct InboxView: View {
     var body: some View {
         WorkspacePage(
             title: "Inbox",
-            subtitle: "Capture anything. Organize it later.",
+            subtitle: "Capture tasks, notes and files before organizing them",
             trailing: {
                 HStack(spacing: SlateSpacing.sm) {
                     SlateButton("New Note", systemImage: "note.text.badge.plus", kind: .secondary, isSmall: true) {
@@ -175,7 +175,7 @@ struct InboxView: View {
             ForEach(workspace.inboxNotes) { note in
                 HStack(spacing: SlateSpacing.md) {
                     Image(systemName: "note.text")
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                         .foregroundStyle(theme.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(note.displayTitle)
@@ -231,11 +231,10 @@ struct InboxView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .rotationEffect(.degrees(showCompleted ? 90 : 0))
-                    Text("COMPLETED (\(completedTasks.count))")
+                    Text("Completed (\(completedTasks.count))")
                         .font(SlateFont.micro)
-                        .tracking(0.7)
                 }
                 .foregroundStyle(theme.palette.textTertiary)
             }
@@ -251,9 +250,8 @@ struct InboxView: View {
 
     private func sectionHeader(_ title: String, count: Int) -> some View {
         HStack(spacing: SlateSpacing.sm) {
-            Text(title.uppercased())
+            Text(title)
                 .font(SlateFont.micro)
-                .tracking(0.7)
                 .foregroundStyle(theme.palette.textTertiary)
             Text("\(count)")
                 .font(SlateFont.caption)
@@ -327,9 +325,8 @@ struct TodayView: View {
                             if !workspace.overdueTasks.isEmpty {
                                 VStack(alignment: .leading, spacing: SlateSpacing.sm) {
                                     HStack {
-                                        Text("OVERDUE")
+                                        Text("Overdue")
                                             .font(SlateFont.micro)
-                                            .tracking(0.7)
                                             .foregroundStyle(theme.palette.danger)
                                         Text("\(workspace.overdueTasks.count)")
                                             .font(SlateFont.caption)
@@ -345,9 +342,8 @@ struct TodayView: View {
                             if !workspace.dueTodayTasks.isEmpty {
                                 VStack(alignment: .leading, spacing: SlateSpacing.sm) {
                                     HStack {
-                                        Text("DUE TODAY")
+                                        Text("Due today")
                                             .font(SlateFont.micro)
-                                            .tracking(0.7)
                                             .foregroundStyle(theme.palette.textTertiary)
                                         Text("\(workspace.dueTodayTasks.count)")
                                             .font(SlateFont.caption)
@@ -367,11 +363,10 @@ struct TodayView: View {
                                     } label: {
                                         HStack(spacing: 6) {
                                             Image(systemName: "chevron.right")
-                                                .font(.system(size: 9, weight: .semibold))
+                                                .font(.system(size: 12, weight: .semibold))
                                                 .rotationEffect(.degrees(showCompletedToday ? 90 : 0))
-                                            Text("COMPLETED TODAY (\(workspace.completedTodayTasks.count))")
+                                            Text("Completed today (\(workspace.completedTodayTasks.count))")
                                                 .font(SlateFont.micro)
-                                                .tracking(0.7)
                                         }
                                         .foregroundStyle(theme.palette.textTertiary)
                                     }
@@ -598,7 +593,7 @@ struct AllTasksView: View {
     private func filterMenuLabel(icon: String, title: String, active: Bool) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
-                .font(.system(size: 11))
+                .font(.system(size: 12))
             Text(title)
                 .font(SlateFont.captionMedium)
         }

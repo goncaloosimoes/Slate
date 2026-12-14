@@ -194,7 +194,6 @@ struct UpcomingView: View {
                                 VStack(alignment: .leading, spacing: SlateSpacing.sm) {
                                     Text(dayLabel(group.day))
                                         .font(SlateFont.micro)
-                                        .tracking(0.7)
                                         .foregroundStyle(theme.palette.textTertiary)
                                     ForEach(group.tasks) { task in
                                         TaskRowView(
@@ -222,9 +221,9 @@ struct UpcomingView: View {
 
     private func dayLabel(_ date: Date) -> String {
         let label = date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().locale(Locale(identifier: "en_US")))
-        if Calendar.current.isDateInToday(date) { return "TODAY" }
-        if Calendar.current.isDateInTomorrow(date) { return "TOMORROW" }
-        return label.uppercased()
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow" }
+        return label
     }
 }
 

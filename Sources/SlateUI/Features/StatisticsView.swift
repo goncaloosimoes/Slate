@@ -14,7 +14,7 @@ struct StatisticsView: View {
     var body: some View {
         WorkspacePage(
             title: "Statistics",
-            subtitle: "A clear view of your daily and weekly momentum.",
+            subtitle: "Completed tasks, streak and project breakdown",
             trailing: {
                 if stats.hasAnyActivity {
                     Picker("Range", selection: $windowDays) {

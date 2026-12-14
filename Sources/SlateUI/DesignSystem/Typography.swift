@@ -13,7 +13,7 @@ public enum SlateFont {
     public static let smallMedium = Font.system(size: 12, weight: .medium)
     public static let caption = Font.system(size: 11, weight: .regular)
     public static let captionMedium = Font.system(size: 11, weight: .medium)
-    public static let micro = Font.system(size: 10, weight: .medium)
+    public static let micro = Font.system(size: 11, weight: .medium)
     public static let nav = Font.system(size: 13, weight: .medium)
     public static let emptyTitle = Font.system(size: 16, weight: .semibold)
     public static let emptyBody = Font.system(size: 13, weight: .regular)
@@ -44,9 +44,9 @@ public enum SlateRadius {
 
 public enum SlateLayout {
     public static let sidebarWidth: CGFloat = 242
-    public static let rowHeight: CGFloat = 30
-    public static let pageHorizontal: CGFloat = 26
-    public static let pageTopInset: CGFloat = 34
+    public static let rowHeight: CGFloat = 32
+    public static let pageHorizontal: CGFloat = 24
+    public static let pageTopInset: CGFloat = 32
     public static let headerControlSize: CGFloat = 28
     public static let minWindowWidth: CGFloat = 900
     public static let minWindowHeight: CGFloat = 600

@@ -101,7 +101,7 @@ struct QuickAddTaskBar: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "sun.max")
-                                    .font(.system(size: 10.5, weight: .medium))
+                                    .font(.system(size: 12, weight: .medium))
                                 Text("Today")
                                     .font(SlateFont.captionMedium)
                             }
@@ -275,7 +275,7 @@ struct TaskRowView: View {
                         if !task.subtasks.isEmpty {
                             HStack(spacing: 3) {
                                 Image(systemName: "checklist")
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 12))
                                 Text("\(task.completedSubtaskCount)/\(task.subtasks.count)")
                                     .font(SlateFont.caption)
                                     .monospacedDigit()
@@ -289,20 +289,20 @@ struct TaskRowView: View {
 
                         if hasRecurrence {
                             Image(systemName: "repeat")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(theme.palette.textTertiary)
                         }
 
                         if hasReminder {
                             Image(systemName: "bell")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(theme.accent)
                         }
 
                         if attachmentCount > 0 {
                             HStack(spacing: 2) {
                                 Image(systemName: "paperclip")
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 12))
                                 Text("\(attachmentCount)")
                                     .font(SlateFont.caption)
                                     .monospacedDigit()
@@ -419,7 +419,7 @@ struct TaskRowView: View {
 
         return HStack(spacing: 3) {
             Image(systemName: isOverdue ? "exclamationmark.circle" : "calendar")
-                .font(.system(size: 10))
+                .font(.system(size: 12))
             Text(TaskDateHelper.shortLabel(for: date, reference: workspace.currentDate))
                 .font(SlateFont.captionMedium)
         }
@@ -921,9 +921,8 @@ struct TaskInspectorView: View {
     private func subtasksSection(_ task: TaskItem) -> some View {
         VStack(alignment: .leading, spacing: SlateSpacing.sm) {
             HStack {
-                Text("SUBTASKS")
+                Text("Subtasks")
                     .font(SlateFont.micro)
-                    .tracking(0.7)
                     .foregroundStyle(theme.palette.textTertiary)
                 Spacer()
                 if !task.subtasks.isEmpty {
@@ -941,7 +940,7 @@ struct TaskInspectorView: View {
                             workspace.toggleSubtask(taskID: task.id, subtaskID: subtask.id)
                         } label: {
                             Image(systemName: subtask.isDone ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 13))
+                                .font(.system(size: 12))
                                 .foregroundStyle(subtask.isDone ? theme.palette.success : theme.palette.textDisabled)
                         }
                         .buttonStyle(.plain)
@@ -956,7 +955,7 @@ struct TaskInspectorView: View {
                             workspace.deleteSubtask(taskID: task.id, subtaskID: subtask.id)
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(theme.palette.textDisabled)
                         }
                         .buttonStyle(.plain)
@@ -972,7 +971,7 @@ struct TaskInspectorView: View {
 
                 HStack(spacing: SlateSpacing.sm) {
                     Image(systemName: "plus")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(theme.palette.textTertiary)
                     TextField("Add subtask…", text: $newSubtaskTitle)
                         .textFieldStyle(.plain)
@@ -1002,9 +1001,8 @@ struct TaskInspectorView: View {
     private func tagsSection(_ task: TaskItem) -> some View {
         VStack(alignment: .leading, spacing: SlateSpacing.sm) {
             HStack {
-                Text("TAGS")
+                Text("Tags")
                     .font(SlateFont.micro)
-                    .tracking(0.7)
                     .foregroundStyle(theme.palette.textTertiary)
                 Spacer()
                 Button {
@@ -1109,9 +1107,8 @@ struct TaskInspectorView: View {
             // Linked Notes
             VStack(alignment: .leading, spacing: SlateSpacing.sm) {
                 HStack {
-                    Text("LINKED NOTES")
+                    Text("Linked notes")
                         .font(SlateFont.micro)
-                        .tracking(0.7)
                         .foregroundStyle(theme.palette.textTertiary)
                     Spacer()
                     Menu {
@@ -1152,7 +1149,7 @@ struct TaskInspectorView: View {
                     ForEach(linkedNotes) { note in
                         HStack(spacing: SlateSpacing.sm) {
                             Image(systemName: "note.text")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundStyle(theme.accent)
                             Text(note.displayTitle)
                                 .font(SlateFont.small)
@@ -1163,7 +1160,7 @@ struct TaskInspectorView: View {
                                 workspace.unlinkNote(note.id, fromTask: task.id)
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(theme.palette.textDisabled)
                             }
                             .buttonStyle(.plain)
@@ -1179,9 +1176,8 @@ struct TaskInspectorView: View {
             // Attachments
             VStack(alignment: .leading, spacing: SlateSpacing.sm) {
                 HStack {
-                    Text("ATTACHMENTS")
+                    Text("Attachments")
                         .font(SlateFont.micro)
-                        .tracking(0.7)
                         .foregroundStyle(theme.palette.textTertiary)
                     Spacer()
                     Button {

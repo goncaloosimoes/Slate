@@ -27,7 +27,7 @@ public struct SlateIconButton: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(iconColor)
                 .frame(width: size, height: size)
                 .background(

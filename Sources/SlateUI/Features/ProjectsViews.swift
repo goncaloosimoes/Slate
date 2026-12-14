@@ -135,7 +135,7 @@ private struct ProjectSummaryRow: View {
                                 .foregroundStyle(theme.palette.textSecondary)
                         }
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(theme.palette.textDisabled)
                     }
                 }
@@ -264,7 +264,7 @@ struct ProjectDetailView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(theme.palette.textSecondary)
                             .frame(width: 28, height: 26)
                             .background(RoundedRectangle(cornerRadius: SlateRadius.sm).fill(theme.palette.raised))
@@ -384,9 +384,8 @@ struct ProjectDetailView: View {
                         if !generalTasks.isEmpty {
                             VStack(alignment: .leading, spacing: SlateSpacing.sm) {
                                 if !lists.isEmpty {
-                                    Text("GENERAL")
+                                    Text("General")
                                         .font(SlateFont.micro)
-                                        .tracking(0.7)
                                         .foregroundStyle(theme.palette.textTertiary)
                                 }
                                 ForEach(generalTasks) { task in
@@ -447,7 +446,7 @@ struct ProjectDetailView: View {
                             } label: {
                                 HStack(spacing: SlateSpacing.md) {
                                     Image(systemName: note.isFavorite ? "star.fill" : "note.text")
-                                        .font(.system(size: 13))
+                                        .font(.system(size: 12))
                                         .foregroundStyle(note.isFavorite ? theme.palette.warning : theme.accent)
 
                                     VStack(alignment: .leading, spacing: 2) {
@@ -513,13 +512,12 @@ private struct ProjectTaskListSection: View {
         VStack(alignment: .leading, spacing: SlateSpacing.sm) {
             HStack(spacing: SlateSpacing.sm) {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(theme.palette.textDisabled)
                     .help("Drag to reorder list")
 
-                Text(list.displayName.uppercased())
+                Text(list.displayName)
                     .font(SlateFont.micro)
-                    .tracking(0.7)
                     .foregroundStyle(theme.palette.textTertiary)
 
                 Text("\(tasks.count)")
@@ -539,7 +537,7 @@ private struct ProjectTaskListSection: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(theme.palette.textTertiary)
                         .frame(width: 20, height: 20)
                 }

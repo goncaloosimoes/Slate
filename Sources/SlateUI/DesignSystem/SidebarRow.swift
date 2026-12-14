@@ -28,7 +28,7 @@ public struct SidebarRow: View {
         Button(action: action) {
             HStack(spacing: SlateSpacing.md) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(isSelected ? theme.accent : theme.palette.textTertiary)
                     .frame(width: 16, height: 16)
 
@@ -116,9 +116,8 @@ public struct SidebarSectionLabel: View {
 
     public var body: some View {
         HStack(spacing: SlateSpacing.xs) {
-            Text(title.uppercased())
+            Text(title)
                 .font(SlateFont.micro)
-                .tracking(0.7)
                 .foregroundStyle(theme.palette.textTertiary)
             Spacer(minLength: 0)
             if let trailingSymbol, let trailingAction {

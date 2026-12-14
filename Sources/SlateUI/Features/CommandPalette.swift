@@ -594,7 +594,6 @@ public struct CommandPaletteSheet: View {
 
             Text(mode.displayName)
                 .font(SlateFont.micro)
-                .tracking(0.6)
                 .foregroundStyle(theme.palette.textTertiary)
                 .padding(.horizontal, 6)
                 .frame(height: 18)
@@ -678,9 +677,8 @@ public struct CommandPaletteSheet: View {
                 Spacer(minLength: SlateSpacing.md)
 
                 if !item.section.isEmpty {
-                    Text(item.section.uppercased())
+                    Text(item.section)
                         .font(SlateFont.micro)
-                        .tracking(0.6)
                         .foregroundStyle(theme.palette.textDisabled)
                 }
 
@@ -914,9 +912,8 @@ public struct KeyboardShortcutsSheet: View {
                                 Image(systemName: entry.group.systemImage)
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(theme.palette.textTertiary)
-                                Text(entry.group.displayName.uppercased())
+                                Text(entry.group.displayName)
                                     .font(SlateFont.micro)
-                                    .tracking(0.7)
                                     .foregroundStyle(theme.palette.textTertiary)
                             }
 
