@@ -39,6 +39,9 @@ screens are honest empty states, not mock data.
   inside it.
 - **Settings that stick.** Appearance, accent, startup view, sidebar behaviour,
   deletion confirmation and a live data inspector with an integrity check.
+- **Fast, VS Code-style keyboard flow.** A fuzzy command palette (`⇧⌘P`), go to
+  anything (`⌘P`), direct section shortcuts and an in-app shortcuts sheet
+  (`⌘/`), all backed by one shortcut registry.
 - **Tested foundation.** 27 unit tests cover the domain, repositories,
   relationships, attachment safety, workspace summaries and relaunch
   persistence.
@@ -171,9 +174,23 @@ Everything lives in one local library:
 
 ## Keyboard shortcuts
 
+Slate follows the muscle memory of VS Code: a command palette for actions and a
+quick-open for destinations. Both are fuzzy searchable, keyboard driven and
+share the same shortcut registry as the menus and the in-app cheat sheet.
+Inside the palette use `↑` / `↓` to move, `↵` to run, `esc` to close and
+`⌘P` / `⇧⌘P` to switch between Go to and Commands.
+
 | Action | Shortcut |
 | --- | --- |
-| Toggle sidebar | `⌘\` |
+| Command Palette | `⇧⌘P` |
+| Go to Anything (views, projects,  tasks, notes) | `⌘P` |
+| Keyboard shortcuts sheet | `⌘/` |
+| New Task | `⌘N` |
+| New Note | `⇧⌘N` |
+| New Project | `⌥⌘N` |
+| Search Workspace | `⌘K` |
+| Toggle Sidebar | `⌘B` |
+| Toggle Task Inspector | `⌘J` |
 | Inbox | `⌘1` |
 | Today | `⌘2` |
 | Projects | `⌘3` |

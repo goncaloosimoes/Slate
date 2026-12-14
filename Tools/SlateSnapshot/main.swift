@@ -214,6 +214,51 @@ func runSnapshots() throws {
     )
     _ = projStudio
 
+    // Keyboard-first surfaces
+    let paletteTheme = SlateTheme(appearance: .dark, isDark: true, accentChoice: .iris)
+
+    popNav.commandPaletteMode = .commands
+    try render(
+        ZStack {
+            paletteTheme.palette.background
+            CommandPaletteSheet { _ in }
+                .environment(populated)
+                .environment(popNav)
+                .environment(\.slateTheme, paletteTheme)
+        },
+        size: CGSize(width: 620, height: 460),
+        name: "dark-command-palette",
+        isDark: true,
+        outputURL: outputURL
+    )
+
+    popNav.commandPaletteMode = .goTo
+    try render(
+        ZStack {
+            paletteTheme.palette.background
+            CommandPaletteSheet { _ in }
+                .environment(populated)
+                .environment(popNav)
+                .environment(\.slateTheme, paletteTheme)
+        },
+        size: CGSize(width: 620, height: 460),
+        name: "dark-go-to",
+        isDark: true,
+        outputURL: outputURL
+    )
+
+    try render(
+        ZStack {
+            paletteTheme.palette.background
+            KeyboardShortcutsSheet()
+                .environment(\.slateTheme, paletteTheme)
+        },
+        size: CGSize(width: 560, height: 560),
+        name: "dark-keyboard-shortcuts",
+        isDark: true,
+        outputURL: outputURL
+    )
+
     print("Snapshots written to \(outputURL.path)")
 }
 

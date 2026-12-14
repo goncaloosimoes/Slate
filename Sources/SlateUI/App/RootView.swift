@@ -154,38 +154,29 @@ private struct AppShell: View {
         .animation(SlateMotion.sidebar, value: navigation.isSidebarCollapsed)
         .animation(SlateMotion.content, value: navigation.selectedTaskID)
         .environment(\.slateTheme, theme)
-        .sheet(isPresented: $nav.isQuickCapturePresented) {
+        .sheet(item: $nav.presentedSheet, onDismiss: { navigation.runDeferredPaletteAction() }) { sheet in
+            presentedSheet(sheet)
+                .environment(workspace)
+                .environment(navigation)
+                .environment(\.slateTheme, theme)
+        }
+    }
+
+    @ViewBuilder
+    private func presentedSheet(_ sheet: WorkspaceSheet) -> some View {
+        switch sheet {
+        case .quickCapture:
             QuickCaptureSheet()
-                .environment(workspace)
-                .environment(navigation)
-                .environment(\.slateTheme, theme)
-        }
-        .sheet(isPresented: $nav.isSearchPresented) {
+        case .search:
             QuickSearchSheet()
-                .environment(workspace)
-                .environment(navigation)
-                .environment(\.slateTheme, theme)
-        }
-        .sheet(isPresented: $nav.isNewProjectPresented) {
+        case .projectEditor:
             ProjectEditorSheet(existingProject: navigation.editingProject)
-                .environment(workspace)
-                .environment(navigation)
-                .environment(\.slateTheme, theme)
-        }
-        .sheet(
-            isPresented: $nav.isCommandPalettePresented,
-            onDismiss: { navigation.runDeferredPaletteAction() }
-        ) {
+        case .commandPalette:
             CommandPaletteSheet { action in
                 navigation.deferPaletteAction(action)
             }
-            .environment(workspace)
-            .environment(navigation)
-            .environment(\.slateTheme, theme)
-        }
-        .sheet(isPresented: $nav.isShortcutsPresented) {
+        case .shortcuts:
             KeyboardShortcutsSheet()
-                .environment(\.slateTheme, theme)
         }
     }
 }

@@ -51,7 +51,7 @@ struct SlateApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .commands {
-            SlateCommands(navigation: bootstrap.navigation)
+            SlateCommands(navigation: bootstrap.navigation, workspace: bootstrap.workspace)
         }
 
         Settings {
@@ -85,52 +85,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct SlateCommands: Commands {
     let navigation: NavigationModel
+    let workspace: WorkspaceModel?
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Task") {
                 navigation.presentQuickCapture(mode: .task)
             }
-            .keyboardShortcut("n", modifiers: [.command])
+            .slateShortcut(.newTask)
 
             Button("New Note") {
                 navigation.presentQuickCapture(mode: .note)
             }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
+            .slateShortcut(.newNote)
 
             Button("New Project") {
                 navigation.presentNewProject()
             }
-            .keyboardShortcut("n", modifiers: [.command, .option])
+            .slateShortcut(.newProject)
 
             Divider()
 
             Button("Search Workspace…") {
                 navigation.presentSearch()
             }
-            .keyboardShortcut("k", modifiers: [.command])
+            .slateShortcut(.search)
         }
 
+        // A VS Code-style View menu: the palette and the panel toggle live
+        // next to the sidebar controls.
         CommandGroup(after: .sidebar) {
-            Button("Toggle Sidebar") {
-                navigation.toggleSidebar()
+            Button("Command Palette…") {
+                navigation.presentCommandPalette(.commands)
             }
-            .keyboardShortcut("\\", modifiers: [.command])
+            .slateShortcut(.commandPalette)
+
+            Button("Keyboard Shortcuts…") {
+                navigation.presentShortcuts()
+            }
+            .slateShortcut(.shortcutsHelp)
 
             Divider()
 
-            Button("Inbox") { navigation.select(.inbox) }
-                .keyboardShortcut("1", modifiers: [.command])
-            Button("Today") { navigation.select(.today) }
-                .keyboardShortcut("2", modifiers: [.command])
-            Button("Projects") { navigation.select(.projects) }
-                .keyboardShortcut("3", modifiers: [.command])
-            Button("All Tasks") { navigation.select(.allTasks) }
-                .keyboardShortcut("4", modifiers: [.command])
-            Button("Statistics") { navigation.select(.statistics) }
-                .keyboardShortcut("5", modifiers: [.command])
-            Button("Notes") { navigation.select(.notes) }
-                .keyboardShortcut("6", modifiers: [.command])
+            Button("Toggle Sidebar") {
+                navigation.toggleSidebar()
+            }
+            .slateShortcut(.toggleSidebar)
+
+            Button("Toggle Task Inspector") {
+                if let workspace {
+                    navigation.toggleTaskInspector(workspace: workspace)
+                }
+            }
+            .disabled(workspace == nil)
+            .slateShortcut(.toggleInspector)
+        }
+
+        CommandMenu("Go") {
+            Button("Go to Anything…") {
+                navigation.presentCommandPalette(.goTo)
+            }
+            .slateShortcut(.quickOpen)
+
+            Divider()
+
+            Button(SlateShortcut.inbox.shortTitle) { navigation.select(.inbox) }
+                .slateShortcut(.inbox)
+            Button(SlateShortcut.today.shortTitle) { navigation.select(.today) }
+                .slateShortcut(.today)
+            Button(SlateShortcut.projects.shortTitle) { navigation.select(.projects) }
+                .slateShortcut(.projects)
+            Button(SlateShortcut.allTasks.shortTitle) { navigation.select(.allTasks) }
+                .slateShortcut(.allTasks)
+            Button(SlateShortcut.statistics.shortTitle) { navigation.select(.statistics) }
+                .slateShortcut(.statistics)
+            Button(SlateShortcut.notes.shortTitle) { navigation.select(.notes) }
+                .slateShortcut(.notes)
         }
     }
 }

@@ -234,7 +234,7 @@ private struct GeneralSettingsPane: View {
             SettingsSection("Sidebar") {
                 SettingsRow(
                     "Show sidebar",
-                    subtitle: "The sidebar can also be toggled from any page or with ⌘\\.",
+                    subtitle: "The sidebar can also be toggled from any page or with ⌘B.",
                     systemImage: "sidebar.left"
                 ) {
                     Toggle("Show sidebar", isOn: sidebarBinding)

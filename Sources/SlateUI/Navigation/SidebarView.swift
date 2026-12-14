@@ -7,7 +7,6 @@ struct SidebarView: View {
     @Environment(NavigationModel.self) private var navigation
     @Environment(WorkspaceModel.self) private var workspace
     @State private var isSettingsHovered = false
-    @State private var isSearchHovered = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -129,7 +128,7 @@ struct SidebarView: View {
 
             SlateIconButton(
                 systemImage: "sidebar.left",
-                help: "Hide Sidebar (⌘\\)",
+                help: "Hide Sidebar (⌘B)",
                 size: 24
             ) {
                 navigation.setSidebarCollapsed(true)
@@ -142,38 +141,25 @@ struct SidebarView: View {
     }
 
     private var quickActionsRow: some View {
-        Button {
-            navigation.presentSearch()
-        } label: {
-            HStack(spacing: SlateSpacing.sm) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(theme.palette.textTertiary)
-                Text("Search")
-                    .font(SlateFont.small)
-                    .foregroundStyle(theme.palette.textTertiary)
-                Spacer()
-                Text("⌘K")
-                    .font(SlateFont.micro)
-                    .foregroundStyle(theme.palette.textDisabled)
+        VStack(spacing: 4) {
+            SidebarQuickAction(
+                title: "Search",
+                systemImage: "magnifyingglass",
+                shortcut: SlateShortcut.search.display,
+                help: "Search Workspace (⌘K)"
+            ) {
+                navigation.presentSearch()
             }
-            .padding(.horizontal, SlateSpacing.md)
-            .frame(height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
-                    .fill(isSearchHovered ? theme.palette.hover : theme.palette.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
-                    .strokeBorder(theme.palette.border, lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous))
+
+            SidebarQuickAction(
+                title: "Commands",
+                systemImage: "command",
+                shortcut: SlateShortcut.commandPalette.display,
+                help: "Command Palette (\(SlateShortcut.commandPalette.display))"
+            ) {
+                navigation.presentCommandPalette(.commands)
+            }
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(SlateMotion.hover) { isSearchHovered = hovering }
-        }
-        .help("Search Workspace (⌘K)")
     }
 
     private var settingsFooter: some View {
@@ -217,6 +203,50 @@ struct SidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, SlateSpacing.md)
         }
+    }
+}
+
+private struct SidebarQuickAction: View {
+    let title: String
+    let systemImage: String
+    let shortcut: String
+    let help: String
+    let action: () -> Void
+
+    @Environment(\.slateTheme) private var theme
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: SlateSpacing.sm) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(theme.palette.textTertiary)
+                Text(title)
+                    .font(SlateFont.small)
+                    .foregroundStyle(theme.palette.textTertiary)
+                Spacer()
+                Text(shortcut)
+                    .font(SlateFont.micro)
+                    .foregroundStyle(theme.palette.textDisabled)
+            }
+            .padding(.horizontal, SlateSpacing.md)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .fill(isHovered ? theme.palette.hover : theme.palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .strokeBorder(theme.palette.border, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(SlateMotion.hover) { isHovered = hovering }
+        }
+        .help(help)
     }
 }
 

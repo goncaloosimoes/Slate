@@ -40,7 +40,7 @@ struct WorkspacePage<Content: View, Trailing: View>: View {
             if navigation.isSidebarCollapsed {
                 SlateIconButton(
                     systemImage: "sidebar.left",
-                    help: "Show Sidebar (⌘\\)",
+                    help: "Show Sidebar (⌘B)",
                     size: 28
                 ) {
                     navigation.setSidebarCollapsed(false)

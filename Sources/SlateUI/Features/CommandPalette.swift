@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 import SlateCore
@@ -348,7 +349,7 @@ enum PaletteCatalog {
             add(PaletteItem(
                 id: "view.\(shortcut.rawValue)",
                 title: shortcut.shortTitle,
-                subtitle: "Section",
+                subtitle: nil,
                 section: "Views",
                 systemImage: shortcut.systemImage,
                 tint: nil,
@@ -385,9 +386,9 @@ enum PaletteCatalog {
                 subtitle: subtitle,
                 section: "Notes",
                 systemImage: note.isFavorite ? "star.fill" : "note.text",
-                tint: note.isFavorite ? .yellow : nil,
+                tint: nil,
                 shortcut: nil,
-                keywords: ["note", note.title, note.bodyMarkdown],
+                keywords: ["note", note.title, String(note.bodyMarkdown.prefix(400))],
                 perform: { navigation.openNote(note.id) }
             ))
         }
@@ -411,9 +412,9 @@ enum PaletteCatalog {
                 subtitle: subtitle,
                 section: "Tasks",
                 systemImage: task.isCompleted ? "checkmark.circle.fill" : "circle",
-                tint: task.isCompleted ? .green : nil,
+                tint: nil,
                 shortcut: nil,
-                keywords: ["task", task.title, task.details],
+                keywords: ["task", task.title, String(task.details.prefix(400))],
                 perform: { reveal(task, navigation: navigation) }
             ))
         }
@@ -435,8 +436,12 @@ enum PaletteCatalog {
 
 // MARK: - Command palette sheet
 
-struct CommandPaletteSheet: View {
-    var onDefer: (() -> Void) -> Void
+public struct CommandPaletteSheet: View {
+    var onDefer: (@escaping () -> Void) -> Void
+
+    public init(onDefer: @escaping (@escaping () -> Void) -> Void) {
+        self.onDefer = onDefer
+    }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.slateTheme) private var theme
@@ -446,6 +451,8 @@ struct CommandPaletteSheet: View {
 
     @State private var query: String = ""
     @State private var selectedIndex: Int = 0
+    @State private var scrollTrigger: Int = 0
+    @State private var keyMonitor: Any?
     @FocusState private var isSearchFocused: Bool
 
     private struct RankedItem: Identifiable {
@@ -496,29 +503,35 @@ struct CommandPaletteSheet: View {
         return Array(matches.prefix(60))
     }
 
-    private var currentIndex: Int {
-        guard !results.isEmpty else { return 0 }
-        return min(max(selectedIndex, 0), results.count - 1)
+    private func clampedIndex(in count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return min(max(selectedIndex, 0), count - 1)
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
+    public var body: some View {
+        let visibleResults = results
+        let selected = clampedIndex(in: visibleResults.count)
+
+        return VStack(spacing: 0) {
             searchHeader
             Rectangle().fill(theme.palette.border).frame(height: 1)
-            resultList
+            resultList(visibleResults, selected: selected, scrollTrigger: scrollTrigger)
             Rectangle().fill(theme.palette.border).frame(height: 1)
-            footer
+            footer(resultCount: visibleResults.count)
         }
         .frame(width: 620)
         .background(theme.palette.background)
         .onChange(of: query) { _, _ in
             selectedIndex = 0
+            scrollTrigger += 1
         }
         .onAppear {
             DispatchQueue.main.async {
                 isSearchFocused = true
             }
+            installKeyMonitor()
         }
+        .onDisappear(perform: removeKeyMonitor)
     }
 
     private var searchHeader: some View {
@@ -567,8 +580,8 @@ struct CommandPaletteSheet: View {
     }
 
     @ViewBuilder
-    private var resultList: some View {
-        if results.isEmpty {
+    private func resultList(_ visibleResults: [RankedItem], selected: Int, scrollTrigger: Int) -> some View {
+        if visibleResults.isEmpty {
             VStack(spacing: SlateSpacing.sm) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 18))
@@ -585,27 +598,26 @@ struct CommandPaletteSheet: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 2) {
-                        ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
-                            paletteRow(result, index: index)
+                        ForEach(Array(visibleResults.enumerated()), id: \.element.id) { index, result in
+                            paletteRow(result, index: index, isSelected: index == selected)
                                 .id(result.id)
                         }
                     }
                     .padding(SlateSpacing.sm)
                 }
                 .scrollIndicators(.hidden)
-                .frame(height: 340)
-                .onChange(of: currentIndex) { _, newValue in
-                    guard results.indices.contains(newValue) else { return }
+                .frame(height: 316)
+                .onChange(of: scrollTrigger) { _, _ in
+                    guard visibleResults.indices.contains(selected) else { return }
                     withAnimation(SlateMotion.selection) {
-                        proxy.scrollTo(results[newValue].id, anchor: .center)
+                        proxy.scrollTo(visibleResults[selected].id, anchor: .center)
                     }
                 }
             }
         }
     }
 
-    private func paletteRow(_ result: RankedItem, index: Int) -> some View {
-        let isSelected = index == currentIndex
+    private func paletteRow(_ result: RankedItem, index: Int, isSelected: Bool) -> some View {
         let item = result.item
 
         return Button {
@@ -681,7 +693,7 @@ struct CommandPaletteSheet: View {
         return result
     }
 
-    private var footer: some View {
+    private func footer(resultCount: Int) -> some View {
         HStack(spacing: SlateSpacing.lg) {
             hint("↑↓", "Navigate")
             hint("↵", "Run")
@@ -689,8 +701,8 @@ struct CommandPaletteSheet: View {
 
             Spacer()
 
-            if !results.isEmpty {
-                Text("\(results.count) \(results.count == 1 ? "result" : "results")")
+            if resultCount > 0 {
+                Text("\(resultCount) \(resultCount == 1 ? "result" : "results")")
                     .font(SlateFont.caption)
                     .monospacedDigit()
                     .foregroundStyle(theme.palette.textDisabled)
@@ -710,30 +722,78 @@ struct CommandPaletteSheet: View {
     }
 
     private func moveSelection(by delta: Int) {
-        guard !results.isEmpty else { return }
         let count = results.count
-        selectedIndex = (currentIndex + delta + count) % count
+        guard count > 0 else { return }
+        let index = clampedIndex(in: count)
+        selectedIndex = (index + delta + count) % count
+        scrollTrigger += 1
     }
 
     private func activateSelected() {
-        guard results.indices.contains(currentIndex) else { return }
-        activate(results[currentIndex].item)
+        let currentResults = results
+        guard !currentResults.isEmpty else { return }
+        activate(currentResults[clampedIndex(in: currentResults.count)].item)
     }
 
     private func activate(_ item: PaletteItem) {
-        dismiss()
         onDefer(item.perform)
+        dismiss()
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Never steal keys while an input method is composing.
+            if let textView = NSApp.keyWindow?.firstResponder as? NSTextView,
+               textView.hasMarkedText() {
+                return event
+            }
+
+            switch event.keyCode {
+            case 125: // ↓
+                moveSelection(by: 1)
+                return nil
+            case 126: // ↑
+                moveSelection(by: -1)
+                return nil
+            case 36, 76: // return, keypad enter
+                activateSelected()
+                return nil
+            case 53: // escape
+                dismiss()
+                return nil
+            case 35: // P — switch between commands and go-to like VS Code
+                guard event.modifierFlags.contains(.command) else { return event }
+                navigation.commandPaletteMode = event.modifierFlags.contains(.shift)
+                    ? .commands
+                    : .goTo
+                selectedIndex = 0
+                scrollTrigger += 1
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
     }
 }
 
 // MARK: - Keyboard shortcuts sheet
 
-struct KeyboardShortcutsSheet: View {
+public struct KeyboardShortcutsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.slateTheme) private var theme
 
     @State private var query: String = ""
     @FocusState private var isSearchFocused: Bool
+
+    public init() {}
 
     private var filteredGroups: [(group: ShortcutGroup, shortcuts: [SlateShortcut])] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -748,7 +808,7 @@ struct KeyboardShortcutsSheet: View {
         }
     }
 
-    var body: some View {
+    public var body: some View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(theme.palette.border).frame(height: 1)
@@ -758,6 +818,13 @@ struct KeyboardShortcutsSheet: View {
         }
         .frame(width: 560, height: 560)
         .background(theme.palette.background)
+        .onExitCommand {
+            if query.isEmpty {
+                dismiss()
+            } else {
+                query = ""
+            }
+        }
         .onAppear {
             DispatchQueue.main.async {
                 isSearchFocused = true

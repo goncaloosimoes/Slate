@@ -124,6 +124,19 @@ public enum CommandPaletteMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// A single modal surface at a time. Keeping this as one state value avoids
+/// stacking several `.sheet` modifiers on the same view, which SwiftUI does
+/// not reliably support.
+public enum WorkspaceSheet: String, Identifiable, Sendable {
+    case quickCapture
+    case search
+    case projectEditor
+    case commandPalette
+    case shortcuts
+
+    public var id: String { rawValue }
+}
+
 @MainActor
 @Observable
 public final class NavigationModel {
@@ -142,14 +155,10 @@ public final class NavigationModel {
     // Transient workspace coordination state
     public var selectedTaskID: UUID?
     public var selectedNoteID: UUID?
-    public var isQuickCapturePresented: Bool = false
+    public var presentedSheet: WorkspaceSheet?
     public var quickCaptureMode: QuickCaptureMode = .task
-    public var isSearchPresented: Bool = false
-    public var isNewProjectPresented: Bool = false
     public var editingProject: Project?
-    public var isCommandPalettePresented: Bool = false
     public var commandPaletteMode: CommandPaletteMode = .commands
-    public var isShortcutsPresented: Bool = false
 
     @ObservationIgnored private var deferredPaletteAction: (() -> Void)?
 
@@ -205,17 +214,17 @@ public final class NavigationModel {
 
     public func presentQuickCapture(mode: QuickCaptureMode = .task) {
         quickCaptureMode = mode
-        isQuickCapturePresented = true
+        presentedSheet = .quickCapture
     }
 
     public func presentSearch() {
-        isSearchPresented = true
+        presentedSheet = .search
     }
 
     public func presentCommandPalette(_ mode: CommandPaletteMode = .commands) {
         deferredPaletteAction = nil
         commandPaletteMode = mode
-        isCommandPalettePresented = true
+        presentedSheet = .commandPalette
     }
 
     /// Runs a palette action only after the sheet has finished dismissing, so an
@@ -227,21 +236,26 @@ public final class NavigationModel {
     func runDeferredPaletteAction() {
         let action = deferredPaletteAction
         deferredPaletteAction = nil
-        action?()
+        guard let action else { return }
+        // Defer one turn of the run loop so the dismissing sheet finishes its
+        // transition before the next one is presented.
+        DispatchQueue.main.async {
+            action()
+        }
     }
 
     public func presentShortcuts() {
-        isShortcutsPresented = true
+        presentedSheet = .shortcuts
     }
 
     public func presentNewProject() {
         editingProject = nil
-        isNewProjectPresented = true
+        presentedSheet = .projectEditor
     }
 
     public func presentEditProject(_ project: Project) {
         editingProject = project
-        isNewProjectPresented = true
+        presentedSheet = .projectEditor
     }
 
     public func toggleSidebar() {

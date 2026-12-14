@@ -202,7 +202,9 @@ priority/status/tag indicators.
 - Add a section by extending `SidebarSelection`, its storage value and the
   router in `ContentRouter`.
 - Add a sidebar row in `SidebarView`.
-- Add a command and shortcut in `SlateCommands` if it deserves one.
+- Add a command and shortcut in `SlateCommands` if it deserves one. Declare the
+  shortcut in `SlateShortcut` so the menu, command palette and shortcuts sheet
+  stay in sync automatically.
 - Update `StartupView` only for destinations that make sense as a launch view.
 - Persisted selections are reconciled against real projects after load.
 
