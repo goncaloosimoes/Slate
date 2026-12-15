@@ -78,18 +78,15 @@ public struct RootView: View {
         }
         .task {
             workspace.loadIfNeeded()
-            navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
+            navigation.reconcile(with: workspace.projects)
         }
         .onChange(of: workspace.state) { _, newState in
             if newState == .ready {
-                navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
+                navigation.reconcile(with: workspace.projects)
             }
         }
         .onChange(of: workspace.projects.map(\.id)) { _, _ in
-            navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
-        }
-        .onChange(of: workspace.savedFilters.map(\.id)) { _, _ in
-            navigation.reconcile(with: workspace.projects, savedFilters: workspace.savedFilters)
+            navigation.reconcile(with: workspace.projects)
         }
     }
 }
@@ -255,8 +252,6 @@ private struct AppShell: View {
             }
         case .shortcuts:
             KeyboardShortcutsSheet()
-        case .savedFilterEditor:
-            SavedFilterEditorSheet(existingFilter: navigation.editingSavedFilter)
         case .missedReminders:
             MissedRemindersSheet()
         case .settings:

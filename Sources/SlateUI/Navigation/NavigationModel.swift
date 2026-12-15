@@ -50,7 +50,6 @@ public enum SidebarSelection: Hashable, Sendable {
     case statistics
     case notes
     case project(UUID)
-    case savedFilter(UUID)
 
     public var storageValue: String {
         switch self {
@@ -62,7 +61,6 @@ public enum SidebarSelection: Hashable, Sendable {
         case .statistics: "statistics"
         case .notes: "notes"
         case let .project(id): "project:\(id.uuidString)"
-        case let .savedFilter(id): "filter:\(id.uuidString)"
         }
     }
 
@@ -72,9 +70,8 @@ public enum SidebarSelection: Hashable, Sendable {
             self = .project(id)
             return
         }
-        if storageValue.hasPrefix("filter:"),
-           let id = UUID(uuidString: String(storageValue.dropFirst("filter:".count))) {
-            self = .savedFilter(id)
+        if storageValue.hasPrefix("filter:") {
+            self = .allTasks
             return
         }
         switch storageValue {
@@ -83,6 +80,7 @@ public enum SidebarSelection: Hashable, Sendable {
         case "upcoming": self = .upcoming
         case "projects": self = .projects
         case "allTasks": self = .allTasks
+        case "kanban": self = .allTasks
         case "statistics": self = .statistics
         case "notes": self = .notes
         default: return nil
@@ -143,7 +141,6 @@ public enum WorkspaceSheet: String, Identifiable, Sendable {
     case projectEditor
     case commandPalette
     case shortcuts
-    case savedFilterEditor
     case missedReminders
     case settings
 
@@ -171,7 +168,6 @@ public final class NavigationModel {
     public var presentedSheet: WorkspaceSheet?
     public var quickCaptureMode: QuickCaptureMode = .task
     public var editingProject: Project?
-    public var editingSavedFilter: SavedFilter?
     public var commandPaletteMode: CommandPaletteMode = .commands
 
     @ObservationIgnored private var deferredPaletteAction: (() -> Void)?
@@ -272,16 +268,6 @@ public final class NavigationModel {
         presentedSheet = .projectEditor
     }
 
-    public func presentNewSavedFilter() {
-        editingSavedFilter = nil
-        presentedSheet = .savedFilterEditor
-    }
-
-    public func presentEditSavedFilter(_ filter: SavedFilter) {
-        editingSavedFilter = filter
-        presentedSheet = .savedFilterEditor
-    }
-
     public func presentMissedReminders() {
         presentedSheet = .missedReminders
     }
@@ -316,10 +302,6 @@ public final class NavigationModel {
             candidate = workspace.tasks.first(where: { !$0.isCompleted })
         case let .project(id):
             candidate = workspace.tasks(inProject: id).first(where: { !$0.isCompleted })
-        case let .savedFilter(id):
-            candidate = workspace.savedFilter(id: id)
-                .map { workspace.tasks(matching: $0).first }
-                ?? nil
         case .projects, .statistics, .notes:
             candidate = nil
         }
@@ -336,16 +318,11 @@ public final class NavigationModel {
         }
     }
 
-    /// Keeps a restored selection from pointing at a project or smart view that
-    /// was deleted.
-    public func reconcile(with projects: [Project], savedFilters: [SavedFilter] = []) {
+    /// Keeps a restored selection from pointing at a project that was deleted.
+    public func reconcile(with projects: [Project]) {
         if case let .project(id) = selection,
            !projects.contains(where: { $0.id == id }) {
             selection = .projects
-        }
-        if case let .savedFilter(id) = selection,
-           !savedFilters.contains(where: { $0.id == id }) {
-            selection = .allTasks
         }
     }
 }

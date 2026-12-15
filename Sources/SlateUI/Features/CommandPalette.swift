@@ -181,16 +181,6 @@ enum PaletteCatalog {
         )
 
         add(
-            "command.newSmartView",
-            "New Smart View",
-            subtitle: "Save a reusable filter over your tasks",
-            section: "Create",
-            icon: "line.3.horizontal.decrease.circle",
-            keywords: ["filter", "saved", "search", "view"],
-            action: { navigation.presentNewSavedFilter() }
-        )
-
-        add(
             "command.search",
             "Search Workspace",
             subtitle: "Search tasks, notes, projects and tags",
@@ -376,20 +366,6 @@ enum PaletteCatalog {
                 shortcut: shortcut.display,
                 keywords: ["go", "section", shortcut.title],
                 perform: { navigation.select(shortcut: shortcut) }
-            ))
-        }
-
-        for filter in workspace.savedFilters {
-            add(PaletteItem(
-                id: "filter.\(filter.id.uuidString)",
-                title: filter.displayName,
-                subtitle: filter.summaryDescription,
-                section: "Smart Views",
-                systemImage: filter.iconName,
-                tint: Color(hex: filter.colorHex),
-                shortcut: nil,
-                keywords: ["filter", "smart", "view", filter.name],
-                perform: { navigation.select(.savedFilter(filter.id)) }
             ))
         }
 

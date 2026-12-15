@@ -53,10 +53,10 @@ struct ProjectsView: View {
                         }
                     }
                     .padding(SlateLayout.pageHorizontal)
-                    .frame(maxWidth: 820, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -369,7 +369,6 @@ struct ProjectDetailView: View {
             .padding(.horizontal, SlateLayout.pageHorizontal)
             .padding(.top, SlateSpacing.xl)
             .padding(.bottom, SlateSpacing.md)
-            .frame(maxWidth: 860, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if allProjectTasks.isEmpty && lists.isEmpty {
@@ -416,10 +415,10 @@ struct ProjectDetailView: View {
                     .padding(.horizontal, SlateLayout.pageHorizontal)
                     .padding(.top, SlateSpacing.sm)
                     .padding(.bottom, SlateSpacing.xxxl)
-                    .frame(maxWidth: 860, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -474,10 +473,10 @@ struct ProjectDetailView: View {
                         }
                     }
                     .padding(SlateLayout.pageHorizontal)
-                    .frame(maxWidth: 860, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity)
             }
         }
     }

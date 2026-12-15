@@ -361,6 +361,7 @@ struct TaskRowView: View {
         }
         .accessibilityIdentifier("task-row.\(task.id.uuidString)")
         .accessibilityLabel("\(task.displayTitle). \(task.isCompleted ? "Completed" : "Open").")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var hasMetadataRow: Bool {

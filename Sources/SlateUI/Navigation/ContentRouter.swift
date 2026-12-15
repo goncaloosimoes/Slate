@@ -28,8 +28,6 @@ struct ContentRouter: View {
                 } else {
                     ProjectsView()
                 }
-            case .savedFilter(let id):
-                SavedFilterView(filterID: id)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -120,7 +120,6 @@ struct InboxView: View {
                 .padding(.horizontal, SlateLayout.pageHorizontal)
                 .padding(.top, SlateSpacing.xl)
                 .padding(.bottom, SlateSpacing.md)
-                .frame(maxWidth: 820, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if !hasAnyInboxContent {
@@ -151,10 +150,10 @@ struct InboxView: View {
                         .padding(.horizontal, SlateLayout.pageHorizontal)
                         .padding(.top, SlateSpacing.sm)
                         .padding(.bottom, SlateSpacing.xxxl)
-                        .frame(maxWidth: 820, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .scrollIndicators(.hidden)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -310,7 +309,6 @@ struct TodayView: View {
                 .padding(.horizontal, SlateLayout.pageHorizontal)
                 .padding(.top, SlateSpacing.xl)
                 .padding(.bottom, SlateSpacing.md)
-                .frame(maxWidth: 820, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if !hasAnyTodayItems {
@@ -383,10 +381,10 @@ struct TodayView: View {
                         .padding(.horizontal, SlateLayout.pageHorizontal)
                         .padding(.top, SlateSpacing.sm)
                         .padding(.bottom, SlateSpacing.xxxl)
-                        .frame(maxWidth: 820, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .scrollIndicators(.hidden)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -405,6 +403,13 @@ struct AllTasksView: View {
     @State private var selectedTagID: UUID? = nil
     @State private var sortOrder: SortMode = .smart
     @State private var selection = TaskBulkSelection()
+    @State private var viewMode: ViewMode = .list
+
+    enum ViewMode: String, CaseIterable, Identifiable {
+        case list = "List"
+        case kanban = "Kanban"
+        var id: String { rawValue }
+    }
 
     enum StatusFilter: String, CaseIterable, Identifiable {
         case open = "Open"
@@ -468,7 +473,22 @@ struct AllTasksView: View {
     var body: some View {
         WorkspacePage(
             title: "All Tasks",
-            subtitle: "\(workspace.counts.openTasks) open · \(workspace.tasks.count) total"
+            subtitle: "\(workspace.counts.openTasks) open · \(workspace.tasks.count) total",
+            trailing: {
+                Picker("View", selection: $viewMode) {
+                    ForEach(ViewMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+                .onChange(of: viewMode) { _, newMode in
+                    if newMode == .kanban {
+                        statusFilter = .all
+                    }
+                }
+            }
         ) {
             VStack(spacing: 0) {
                 VStack(spacing: SlateSpacing.md) {
@@ -533,7 +553,6 @@ struct AllTasksView: View {
                 .padding(.horizontal, SlateLayout.pageHorizontal)
                 .padding(.top, SlateSpacing.xl)
                 .padding(.bottom, SlateSpacing.md)
-                .frame(maxWidth: 920, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if workspace.tasks.isEmpty {
@@ -554,12 +573,13 @@ struct AllTasksView: View {
                         priorityFilter = nil
                         selectedTagID = nil
                     }
+                } else if viewMode == .kanban {
+                    KanbanBoardView(tasks: filteredTasks, onMove: moveTask)
                 } else {
                     VStack(spacing: 0) {
                         BulkActionBar(selection: $selection, visibleTasks: filteredTasks)
                             .padding(.horizontal, SlateLayout.pageHorizontal)
                             .padding(.bottom, SlateSpacing.sm)
-                            .frame(maxWidth: 920, alignment: .leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
                         ScrollView(.vertical) {
@@ -580,14 +600,26 @@ struct AllTasksView: View {
                             .padding(.horizontal, SlateLayout.pageHorizontal)
                             .padding(.top, SlateSpacing.sm)
                             .padding(.bottom, SlateSpacing.xxxl)
-                            .frame(maxWidth: 920, alignment: .leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .scrollIndicators(.hidden)
+                        .frame(maxWidth: .infinity)
                     }
                 }
             }
         }
+    }
+
+    private func moveTask(_ taskID: UUID, to status: TaskStatus, before targetTaskID: UUID?) {
+        guard let task = workspace.findTask(id: taskID) else { return }
+        if task.status != status {
+            workspace.setTaskStatus(task, status: status)
+        }
+        workspace.reorderTask(taskID, before: targetTaskID, in: tasks(for: status))
+    }
+
+    private func tasks(for status: TaskStatus) -> [TaskItem] {
+        filteredTasks.filter { $0.status == status }
     }
 
     private func filterMenuLabel(icon: String, title: String, active: Bool) -> some View {

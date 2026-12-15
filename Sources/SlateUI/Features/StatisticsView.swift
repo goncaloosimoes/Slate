@@ -43,10 +43,10 @@ struct StatisticsView: View {
                         writingAndStatusCard
                     }
                     .padding(SlateLayout.pageHorizontal)
-                    .frame(maxWidth: 920, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity)
             }
         }
     }

@@ -99,41 +99,6 @@ struct SidebarView: View {
                         navigation.select(.statistics)
                     }
 
-                    SidebarSectionLabel(
-                        "Smart Views",
-                        trailingSymbol: "plus",
-                        trailingHelp: "New Smart View"
-                    ) {
-                        navigation.presentNewSavedFilter()
-                    }
-
-                    if workspace.savedFilters.isEmpty {
-                        HStack(spacing: SlateSpacing.sm) {
-                            Image(systemName: "line.3.horizontal.decrease.circle")
-                                .font(.system(size: 10))
-                            Text("Save filters as smart views")
-                                .font(SlateFont.micro)
-                            Spacer()
-                        }
-                        .foregroundStyle(theme.palette.textDisabled)
-                        .padding(.leading, 30)
-                        .frame(height: 24)
-                    } else {
-                        ForEach(workspace.savedFilters) { filter in
-                            SavedFilterSidebarRow(
-                                filter: filter,
-                                isSelected: navigation.selection == .savedFilter(filter.id),
-                                onDropBefore: { draggedID in
-                                    withAnimation(SlateMotion.content) {
-                                        workspace.reorderSavedFilter(draggedID, before: filter.id)
-                                    }
-                                }
-                            ) {
-                                navigation.select(.savedFilter(filter.id))
-                            }
-                        }
-                    }
-
                     SidebarSectionLabel("Notes")
 
                     SidebarRow(
@@ -157,8 +122,6 @@ struct SidebarView: View {
 
     private var header: some View {
         HStack(spacing: SlateSpacing.md) {
-            BrandMark(size: 23)
-
             Text(AppBrand.name)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
@@ -423,82 +386,6 @@ private struct ProjectSidebarRow: View {
             }
         }
         .help(project.displayName)
-    }
-
-    private var backgroundColor: Color {
-        if isSelected { return theme.accentSoft }
-        if isHovered { return theme.palette.hover }
-        return .clear
-    }
-}
-
-private struct SavedFilterSidebarRow: View {
-    let filter: SavedFilter
-    let isSelected: Bool
-    let onDropBefore: ((UUID) -> Void)?
-    let action: () -> Void
-
-    @Environment(\.slateTheme) private var theme
-    @Environment(WorkspaceModel.self) private var workspace
-    @Environment(NavigationModel.self) private var navigation
-    @State private var isHovered = false
-
-    private var matchCount: Int {
-        workspace.tasks(matching: filter).count
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: SlateSpacing.md) {
-                Image(systemName: filter.iconName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(hex: filter.colorHex))
-                    .frame(width: 16, height: 16)
-
-                Text(filter.displayName)
-                    .font(SlateFont.small)
-                    .foregroundStyle(isSelected ? theme.palette.textPrimary : theme.palette.textSecondary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
-
-                if matchCount > 0 {
-                    Text("\(matchCount)")
-                        .font(SlateFont.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(isSelected ? theme.accent : theme.palette.textDisabled)
-                }
-            }
-            .padding(.leading, 28)
-            .padding(.trailing, SlateSpacing.md)
-            .frame(height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
-                    .fill(backgroundColor)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(SlateMotion.hover) { isHovered = hovering }
-        }
-        .modifier(SidebarReorderModifier(
-            id: filter.id,
-            label: "Move \(filter.displayName)",
-            onDropBefore: onDropBefore
-        ))
-        .contextMenu {
-            Button("Open", action: action)
-            Button("Edit Smart View") { navigation.presentEditSavedFilter(filter) }
-            Divider()
-            Button("Delete Smart View", role: .destructive) {
-                if navigation.selection == .savedFilter(filter.id) {
-                    navigation.select(.allTasks)
-                }
-                workspace.deleteSavedFilter(filter)
-            }
-        }
-        .help(filter.summaryDescription)
     }
 
     private var backgroundColor: Color {

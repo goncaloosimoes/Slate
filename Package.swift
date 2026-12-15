@@ -45,6 +45,7 @@ let package = Package(
         .target(
             name: "SlateUI",
             dependencies: ["SlateCore"],
+            resources: [.process("Resources")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // The shipped app and platform integration shell.

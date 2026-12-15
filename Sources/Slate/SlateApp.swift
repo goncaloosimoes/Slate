@@ -141,12 +141,6 @@ struct SlateCommands: Commands {
             .slateShortcut(.settings)
         }
 
-        CommandGroup(after: .importExport) {
-            Button("New Smart View…") {
-                navigation.presentNewSavedFilter()
-            }
-        }
-
         // A VS Code-style View menu: the palette and the panel toggle live
         // next to the sidebar controls.
         CommandGroup(after: .sidebar) {

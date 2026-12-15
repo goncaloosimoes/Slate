@@ -22,4 +22,11 @@ clean:
 	swift package clean
 	rm -rf build
 
-.PHONY: build test app run icon snapshots clean
+clean-db:
+	osascript -e 'if application "Slate" is running then tell application "Slate" to quit'
+	rm -f "$$HOME/Library/Application Support/Slate/library.sqlite" \
+		"$$HOME/Library/Application Support/Slate/library.sqlite-wal" \
+		"$$HOME/Library/Application Support/Slate/library.sqlite-shm"
+	rm -rf "$$HOME/Library/Application Support/Slate/Attachments"
+
+.PHONY: build test app run icon snapshots clean clean-db

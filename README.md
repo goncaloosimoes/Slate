@@ -1,57 +1,56 @@
 # Slate
 
-A native macOS workspace for tasks and notes, built with SwiftUI. Slate aims for
-the structure of a serious task manager, the calm of a writing app, and the
-speed of something that belongs on macOS.
+<p align="center">
+  <img src="icon.png" alt="Slate app icon" width="128">
+</p>
 
-**Phase 1 — Foundation & Architecture is complete.** The app shell, design
-system, navigation, persistence layer, settings and test foundation are in
-place. Task and note editing is intentionally **not** implemented yet; the
-screens are honest empty states, not mock data.
+Slate is a native macOS workspace for tasks and notes. It combines fast capture,
+project organization, Markdown writing and local-first storage in one calm
+SwiftUI app.
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  Slate      Inbox / Today / Projects / All Tasks / …         │
-│  ───────    ───────────────────────────────────────────────  │
-│  Inbox  3   Capture anything. Organize it later.             │
-│  Today  1                                                    │
-│  Projects                                                   │
-│    Orbit                              [ illustrated empty  │
-│  All Tasks                           state, no fake rows ]  │
-│  Statistics                                                  │
-│  Notes                                                       │
-│                                                              │
-│  Settings                                                    │
-└──────────────────────────────────────────────────────────────┘
-```
+<p align="center">
+  <img src="Artifacts/Snapshots/dark-populated-today-inspector.png" alt="Slate Today view with task inspector" width="32%">
+  <img src="Artifacts/Snapshots/dark-populated-notes.png" alt="Slate Markdown notes workspace" width="32%">
+  <img src="Artifacts/Snapshots/dark-populated-statistics.png" alt="Slate statistics dashboard" width="32%">
+</p>
 
-## Highlights
+## What Slate does
 
-- **Native and self-contained.** Swift 6, SwiftUI, Observation and SQLite3.
-  No runtime third-party dependencies.
-- **Dark-first design system.** A complete dark and light palette, five accent
-  colours, typography, spacing, radii, motion tokens and reusable components.
-- **Persistent, collapsible sidebar.** Inbox, Today, Projects, All Tasks,
-  Statistics and Notes. Selection, collapse state and project expansion are
-  remembered between launches.
-- **A real local library.** Normalised SQLite schema with migrations, foreign
-  keys, WAL journaling and attachment files stored beside the database, not
-  inside it.
-- **Settings that stick.** Appearance, accent, startup view, sidebar behaviour,
-  deletion confirmation and a live data inspector with an integrity check.
-- **Fast, VS Code-style keyboard flow.** A fuzzy command palette (`⇧⌘P`), go to
-  anything (`⌘P`), direct section shortcuts and an in-app shortcuts sheet
-  (`⌘/`), all backed by one shortcut registry.
-- **Tested foundation.** 27 unit tests cover the domain, repositories,
-  relationships, attachment safety, workspace summaries and relaunch
-  persistence.
+- **Capture quickly** — add tasks to Inbox, Today or a project, with priority,
+  due dates, status and details.
+- **Keep work organized** — projects, ordered task lists, tags, subtasks,
+  bulk actions and drag-to-reorder.
+- **Write in Markdown** — folders, favorites, edit/split/preview modes,
+  note-to-task links and attachments.
+- **Stay focused** — Inbox, Today, Upcoming, All Tasks (with list and Kanban
+  views), and project views with real task counts and completion state.
+- **Understand momentum** — completion statistics, streaks, project and
+  priority breakdowns powered by Swift Charts.
+- **Keep it local** — one SQLite library and managed attachment files, with
+  backup/restore and Markdown export.
+- **Work from the keyboard** — command palette, quick open, direct shortcuts
+  and an in-app shortcut sheet.
+
+Slate is deliberately local-first. It has no account, network dependency,
+cloud sync or collaboration.
+
+## Screens
+
+The three screenshots above show the main work surfaces:
+
+1. Today with the task inspector open
+2. Markdown notes with edit and preview
+3. Statistics from real completed-task activity
+
+The app also includes a searchable command palette, project detail views,
+settings and a persistent collapsible sidebar.
 
 ## Requirements
 
-- macOS 14 (Sonoma) or later.
-- Swift 6 toolchain. The project builds with either a full Xcode 16+ install or
-  the Command Line Tools.
-- No package dependencies or network access are required to build.
+- macOS 14 Sonoma or later
+- Swift 6 toolchain
+- Full Xcode 16+ or the macOS Command Line Tools
+- No third-party packages or network access required to build
 
 ## Quick start
 
@@ -60,80 +59,70 @@ git clone <this repository> slate
 cd slate
 
 make build        # debug build of every target
-make test         # run the unit-test suite
-make app          # build build/Slate.app (release)
+make test         # run the Swift Testing suite
+make app          # build build/Slate.app
 make run          # build and open the app
 ```
 
-You can also open `Package.swift` directly in Xcode and run the **Slate**
-scheme. The settings window is available with `⌘,`.
+You can also open `Package.swift` in Xcode and run the `Slate` scheme.
 
-Development tooling:
+Settings open inside the current window with `⌘,`.
+
+The in-app brand mark follows the selected appearance: the original artwork in
+dark mode and its inverted counterpart in light mode.
+
+### Development commands
 
 ```bash
-make snapshots    # render the real SwiftUI hierarchy to Artifacts/Snapshots
-make icon         # regenerate Resources/AppIcon.icns from the vector script
+make snapshots    # render real SwiftUI snapshots to Artifacts/Snapshots
+make icon         # regenerate Resources/AppIcon.icns
 make clean        # remove build products
+make clean-db     # close Slate and remove its database and attachments
 ```
 
 ## Project layout
 
-```
+```text
 Package.swift
 Sources/
-  SlateCore/                 Foundation only — no SwiftUI
-    Domain/                  Projects, tasks, subtasks, tags, notes, folders,
-                             attachments, recurrence, reminders, rules
-    Persistence/             SQLite wrapper, migrations, repositories,
-                             attachment store, composition root
-    Application/             WorkspaceModel — the observable app façade
-  SlateUI/                   SwiftUI presentation layer
-    DesignSystem/            Palette, typography, spacing, motion, components
-    Navigation/              Sidebar, content router, persisted navigation
-    Features/                Page scaffold and Phase 1 empty states
-    Settings/                General, Appearance, Data and About panes
-    App/                     RootView, launch and failure states
-  Slate/                     Executable: app lifecycle, scenes, commands
-Tests/SlateCoreTests/        Swift Testing suites and shared fixtures
+  SlateCore/                 Domain, application model and persistence
+  SlateUI/                   SwiftUI design system, navigation and features
+  Slate/
+    SlateApp.swift           App lifecycle, scene and commands
 Tools/
-  SlateSnapshot/             Off-screen renderer used for UI review
-  SlateTestRunner/           Test host for CLT-only machines
-scripts/                     Icon and .app bundle generation
-Resources/                   Info.plist and AppIcon.icns
+  SlateSnapshot/             Off-screen UI renderer
+  SlateTestRunner/           Swift Testing runner for CLT-only machines
+Tests/SlateCoreTests/        Domain, persistence and application tests
+scripts/                     App bundle and icon generation
+Resources/                 Info.plist and AppIcon.icns
+Artifacts/Snapshots/       Generated UI review images
 ```
 
 ## Architecture
 
-Slate is layered so that storage and UI can evolve independently:
-
-```
-Slate (executable)
-  └── SlateUI (SwiftUI, navigation, design system)
-        └── SlateCore (domain + application + persistence)
+```text
+Slate executable
+  └── SlateUI
+        └── SlateCore
               └── SQLite3 / FileManager
 ```
 
-- **Domain** types are plain `struct`/`enum` values with stable `UUID`s,
-  timestamps and explicit methods for state transitions (complete, reopen,
-  next recurrence, validate). They never import SwiftUI.
-- **Repositories** are protocols in `SlateCore/Persistence`. SQLite
-  implementations live behind those protocols, so a future sync engine or
-  alternate store can be added without touching views.
-- **`AppDependencies`** is the composition root. It opens the database, runs
-  migrations and wires repositories, the attachment store and paths.
-- **`WorkspaceModel`** is the single `@MainActor @Observable` façade used by the
-  UI. It owns load state, sidebar counts, projects and note-folder trees.
-- **`NavigationModel`** owns persisted navigation state and is injected into the
-  view tree. Views read it from the environment and mutate it through methods.
-- **Design system** values are accessed through `SlateTheme` in the SwiftUI
-  environment. Feature code uses semantic tokens (`palette.textSecondary`,
-  `SlateSpacing.lg`, `SlateFont.body`) instead of ad-hoc colours and sizes.
+- `SlateCore` is Foundation-only. It owns domain values, repository protocols,
+  SQLite persistence, the attachment store and `WorkspaceModel`.
+- `SlateUI` owns SwiftUI views, navigation, design tokens and reusable
+  components. It reads and mutates the workspace through `WorkspaceModel`.
+- `Slate` is the executable shell. It owns app lifecycle, scenes, commands and
+  platform integration.
+- `NavigationModel` persists sidebar selection and view state through
+  `UserDefaults`.
+- `AppDependencies` is the composition root for repositories, paths and the
+  SQLite database.
 
 ## Data and storage
 
-Everything lives in one local library:
+Everything is stored under:
 
-```
+```text
 ~/Library/Application Support/Slate/
   library.sqlite
   library.sqlite-wal
@@ -142,116 +131,71 @@ Everything lives in one local library:
     <attachment-uuid>/<sanitised-file-name>
 ```
 
-- The database is normalised across `projects`, `task_lists`, `tasks`,
-  `subtasks`, `tags`, `task_tags`, `note_folders`, `notes`, `note_tasks`,
-  `attachments`, `recurrence_rules` and `reminders`.
-- Relationships use `ON DELETE SET NULL` or `ON DELETE CASCADE` deliberately.
-  Deleting a project never deletes its tasks or notes; deleting a note does
-  remove its attachment metadata, and the attachment file is removed through
-  the store.
-- Folder moves reject cycles. Deleting a folder preserves its notes and
-  promotes child folders rather than destroying content.
-- Attachments are copied into the library and referenced by **relative** paths.
-  Traversal attempts (`../`, absolute paths, empty paths) are rejected.
-- SQLite runs with foreign keys on and WAL journaling. Schema version is tracked
-  with `PRAGMA user_version`; migrations are idempotent and additive.
-- The **Data** settings pane shows real paths and sizes, can reveal the folder,
-  copy the path, and run `PRAGMA integrity_check`.
+The database uses normalized tables, foreign keys, WAL journaling and additive
+migrations. Attachments are copied into the managed store and referenced by
+relative paths.
 
-## Design
+The Data settings pane can:
 
-- **Default appearance:** dark. Light and system-following modes are complete.
-- **Default accent:** Iris. Ocean, Moss, Amber and Rose are available.
-- The palette is defined in `SlateUI/DesignSystem/Theme.swift`; every surface,
-  border, text level and accent tint has a light and dark value.
-- Shared components include brand mark, project glyph, sidebar rows, buttons,
-  cards, badges, progress bars, text fields, search fields, settings rows and
-  empty states.
-- Empty states are first-class: each section explains what will appear there,
-  without invented tasks, numbers or charts.
-- Window chrome is a hidden title bar with explicit drag regions, so the sidebar
-  and page headers can carry the layout.
+- reveal the library and attachment folders
+- copy the library path
+- check SQLite integrity
+- export a portable backup
+- restore by merging or replacing the library
+- export notes as Markdown
 
 ## Keyboard shortcuts
 
-Slate follows the muscle memory of VS Code: a command palette for actions and a
-quick-open for destinations. Both are fuzzy searchable, keyboard driven and
-share the same shortcut registry as the menus and the in-app cheat sheet.
-Inside the palette use `↑` / `↓` to move, `↵` to run, `esc` to close and
-`⌘P` / `⇧⌘P` to switch between Go to and Commands.
+Slate uses a VS Code-style command palette and quick-open flow.
 
 | Action | Shortcut |
 | --- | --- |
-| Command Palette | `⇧⌘P` |
-| Go to Anything (views, projects,  tasks, notes) | `⌘P` |
-| Keyboard shortcuts sheet | `⌘/` |
-| New Task | `⌘N` |
-| New Note | `⇧⌘N` |
-| New Project | `⌥⌘N` |
-| Search Workspace | `⌘K` |
-| Toggle Sidebar | `⌘B` |
-| Toggle Task Inspector | `⌘J` |
-| Inbox | `⌘1` |
-| Today | `⌘2` |
-| Projects | `⌘3` |
-| All Tasks | `⌘4` |
-| Statistics | `⌘5` |
-| Notes | `⌘6` |
+| Command palette | `⇧⌘P` |
+| Go to anything | `⌘P` |
+| Keyboard shortcuts | `⌘/` |
+| New task | `⌘N` |
+| New note | `⇧⌘N` |
+| New project | `⌥⌘N` |
+| Search workspace | `⌘K` |
+| Toggle sidebar | `⌘B` |
+| Toggle task inspector | `⌘J` |
+| Inbox / Today / Upcoming | `⌘1` / `⌘2` / `⌘7` |
+| Projects / All Tasks / Statistics / Notes | `⌘3` / `⌘4` / `⌘5` / `⌘6` |
 | Settings | `⌘,` |
+
+Inside the command palette, use `↑` / `↓` to move, `↵` to run and `esc` to
+close.
 
 ## Testing
 
 ```bash
 make test
-# equivalent to: swift run SlateTestRunner
+# equivalent to:
+swift run SlateTestRunner
 ```
 
-The suite uses **Swift Testing** and runs against temporary libraries; it never
-touches your real data. It covers domain transitions, time-zone-aware day
-boundaries, validation, recurrence, folder trees, repository round-trips,
-relationship cascades, attachment path safety, workspace counts and
-close/reopen persistence.
+The suite uses Swift Testing and runs against temporary libraries. It covers
+domain rules, persistence, migrations, relationships, attachments,
+recurrence, reminders, workspace counts, search, saved filters, bulk actions,
+undo, backup/restore and relaunch persistence.
 
-> **Toolchain note:** this machine has Command Line Tools only. `swift test`
-> requires XCTest and the `xctest` launcher, which are not installed. The test
-> suites therefore live in a regular library target and are executed by the tiny
-> `SlateTestRunner` target using Swift Testing's own entry point. With full
-> Xcode, the target can be switched back to `.testTarget` without changing the
-> tests. See `DEVELOPMENT.md` for details.
+The test runner exists because this repository supports a Command Line Tools
+only environment without the XCTest launcher. With full Xcode, the same suites
+can be run through a `.testTarget`.
 
-## Limitations (deliberate, Phase 1)
+## Current limitations
 
-- No create/edit/delete UI yet for tasks, projects, notes or attachments. The
-  data layer is ready; the screens are empty states.
-- No Markdown editor or rendered note view yet.
-- No task list view, filtering, search, drag-and-drop or statistics charts yet.
-- Reminders and recurrence rules are modelled and persisted but not scheduled
-  with UserNotifications.
-- Statistics are not fabricated; the section waits for real activity.
-- Single local library. No iCloud sync, collaboration or import/export.
-- UI automation tests are not available with this toolchain. UI is reviewed via
-  the off-screen snapshot tool and manual launch.
-- The `.app` bundle is ad-hoc signed and not sandboxed/notarised. It is intended
-  for local development, not distribution.
-- Accessibility and keyboard-focus behaviour are considered in component
-  design but have not been audited end-to-end.
+- No iCloud sync, collaboration or account system
+- No UI automation target in the Command Line Tools environment
+- The app bundle is ad-hoc signed and not sandboxed or notarized
+- Accessibility and keyboard-focus behavior have not had a full end-to-end audit
+- Reminders require notification permission and scheduling is local to the
+  current Mac
 
-## Phase 2 (not started)
+## Development
 
-Phase 1 stops here on purpose. The next phase can build on the existing
-foundation without rework:
-
-1. Task capture and editing: quick add, inline rename, details, priority, due
-   dates, subtasks, tags, project/list assignment.
-2. Project and list management: create, edit, archive, reorder, project detail
-   with tasks and notes.
-3. Notes: folder navigation, Markdown editor and preview, favourites, note/task
-   links, attachment UI.
-4. Today/Inbox/All Tasks views with grouping, filtering and search.
-5. Statistics from real completed-task data, with Swift Charts.
-6. Recurrence engine, notification scheduling and permission handling.
-7. Bulk actions, undo, drag-and-drop, keyboard navigation and a UI test target
-   in a full-Xcode environment.
+See [DEVELOPMENT.md](DEVELOPMENT.md) for module boundaries, persistence rules,
+schema migrations, testing conventions, snapshot review and packaging.
 
 ## License
 

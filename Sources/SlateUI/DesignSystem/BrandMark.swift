@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Layered strata form the Slate mark. The mark is intentionally simple so it
-/// still reads at 16pt in the sidebar and at 1024pt as an app icon.
+/// The Slate artwork changes with the appearance so it stays legible on both
+/// dark and light surfaces.
 public struct BrandMark: View {
     public var size: CGFloat
 
@@ -10,26 +10,24 @@ public struct BrandMark: View {
     }
 
     public var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(accent)
-
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .strokeBorder(.white.opacity(0.16), lineWidth: max(0.5, size * 0.015))
-
-            VStack(alignment: .leading, spacing: size * 0.09) {
-                Capsule().fill(.white.opacity(0.96)).frame(width: size * 0.48, height: size * 0.085)
-                Capsule().fill(.white.opacity(0.62)).frame(width: size * 0.34, height: size * 0.085)
-                Capsule().fill(.white.opacity(0.34)).frame(width: size * 0.21, height: size * 0.085)
-            }
-            .frame(width: size * 0.48, alignment: .leading)
-        }
+        Image(iconName, bundle: .module)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                    .strokeBorder(theme.palette.border.opacity(0.6), lineWidth: max(0.5, size * 0.015))
+            )
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
     @Environment(\.slateTheme) private var theme
-    private var accent: Color { theme.accent }
+    private var iconName: String {
+        theme.isDark ? "SlateIconDark" : "SlateIconLight"
+    }
 }
 
 public struct ProjectGlyph: View {

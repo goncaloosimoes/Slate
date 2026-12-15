@@ -560,7 +560,7 @@ private struct DataSettingsPane: View {
             SettingsSection("Backup & Portability", subtitle: "Everything, including attachment files, travels in a single portable archive.") {
                 SettingsRow(
                     "Export backup",
-                    subtitle: "A JSON archive with tasks, notes, projects, smart views and attachments.",
+                    subtitle: "A JSON archive with tasks, notes, projects and attachments.",
                     systemImage: "arrow.down.doc"
                 ) {
                     SlateButton("Export…", kind: .secondary, isSmall: true) {
