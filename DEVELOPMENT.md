@@ -347,6 +347,15 @@ color inversion of the dark source.
 Before distribution, add a Developer ID signature, sandbox entitlements,
 notarization and a hardened runtime.
 
+## Continuous integration
+
+- `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: builds
+  every target, runs `SlateTestRunner`, packages the release app bundle and
+  uploads it as a workflow artifact.
+- `.github/workflows/release.yml` runs on `v*` tags (or manually via workflow
+  dispatch): tests, builds and zips `Slate.app`, uploads it as an artifact and
+  attaches it to the GitHub release for the tag.
+
 ## Debugging data
 
 - Real library: `~/Library/Application Support/Slate/`

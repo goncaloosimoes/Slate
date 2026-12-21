@@ -6,6 +6,8 @@
 
 Native macOS workspace for tasks, notes and momentum — kept locally on your Mac.
 
+[![CI](https://github.com/goncaloosimoes/Slate/actions/workflows/ci.yml/badge.svg)](https://github.com/goncaloosimoes/Slate/actions/workflows/ci.yml)
+
 </div>
 
 Slate combines fast capture, project organization, plain-text notes with
