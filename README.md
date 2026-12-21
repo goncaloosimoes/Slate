@@ -24,14 +24,6 @@ required.
 | **Understand** | Completion statistics, streaks and project breakdowns |
 | **Stay local** | SQLite library, managed attachments and portable backup |
 
-## In the app
-
-<div align="center">
-
-<img src="Artifacts/Snapshots/dark-populated-notes.png" alt="Slate notes workspace with a syntax-highlighted code block" width="49%">
-<img src="Artifacts/Snapshots/dark-populated-calendar.png" alt="Slate monthly calendar" width="49%">
-
-</div>
 
 - **Today** keeps due work and the task inspector close together.
 - **Notes** pairs folders, a searchable note list and a focused editor with
