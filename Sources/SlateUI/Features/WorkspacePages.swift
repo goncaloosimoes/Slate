@@ -47,7 +47,7 @@ struct WorkspacePage<Content: View, Trailing: View>: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(SlateFont.pageTitle)
                     .foregroundStyle(theme.palette.textPrimary)
@@ -68,7 +68,7 @@ struct WorkspacePage<Content: View, Trailing: View>: View {
         }
         .padding(.horizontal, SlateLayout.pageHorizontal)
         .padding(.top, SlateLayout.pageTopInset)
-        .padding(.bottom, 15)
+        .padding(.bottom, 16)
         .background(WindowDragArea())
     }
 }
@@ -96,7 +96,7 @@ struct InboxView: View {
     var body: some View {
         WorkspacePage(
             title: "Inbox",
-            subtitle: "Capture tasks, notes and files before organizing them",
+            subtitle: "Capture tasks, notes and files",
             trailing: {
                 HStack(spacing: SlateSpacing.sm) {
                     SlateButton("New Note", systemImage: "note.text.badge.plus", kind: .secondary, isSmall: true) {
@@ -114,7 +114,7 @@ struct InboxView: View {
         ) {
             VStack(spacing: 0) {
                 QuickAddTaskBar(
-                    placeholder: "Capture a task to Inbox…",
+                    placeholder: "Add task to Inbox",
                     defaultIsInbox: true
                 )
                 .padding(.horizontal, SlateLayout.pageHorizontal)
@@ -126,7 +126,8 @@ struct InboxView: View {
                     EmptyStateView(
                         systemImage: "tray",
                         title: "Inbox is clear",
-                        message: "Tasks, notes and files you capture will collect here, ready to be put in their place."
+                        message: "Captured tasks, notes and files collect here.",
+                        usesSlateGlyph: true
                     )
                 } else {
                     ScrollView(.vertical) {
@@ -494,60 +495,62 @@ struct AllTasksView: View {
                 VStack(spacing: SlateSpacing.md) {
                     QuickAddTaskBar(placeholder: "Add a task…")
 
-                    HStack(spacing: SlateSpacing.md) {
-                        SlateSearchField("Filter tasks…", text: $searchText)
-                            .frame(maxWidth: 260)
+                    if !workspace.tasks.isEmpty {
+                        HStack(spacing: SlateSpacing.md) {
+                            SlateSearchField("Filter tasks…", text: $searchText, showsShortcut: false)
+                                .frame(maxWidth: 260)
 
-                        Picker("Status", selection: $statusFilter) {
-                            ForEach(StatusFilter.allCases) { item in
-                                Text(item.rawValue).tag(item)
+                            Picker("Status", selection: $statusFilter) {
+                                ForEach(StatusFilter.allCases) { item in
+                                    Text(item.rawValue).tag(item)
+                                }
                             }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .frame(width: 260)
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 260)
 
-                        Menu {
-                            Button("All Priorities") { priorityFilter = nil }
-                            Divider()
-                            ForEach(TaskPriority.allCases.reversed(), id: \.self) { p in
-                                Button(p.displayName) { priorityFilter = p }
-                            }
-                        } label: {
-                            filterMenuLabel(
-                                icon: "flag",
-                                title: priorityFilter?.displayName ?? "Priority",
-                                active: priorityFilter != nil
-                            )
-                        }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-
-                        if !workspace.tags.isEmpty {
                             Menu {
-                                Button("All Tags") { selectedTagID = nil }
+                                Button("All Priorities") { priorityFilter = nil }
                                 Divider()
-                                ForEach(workspace.tags) { tag in
-                                    Button(tag.displayName) { selectedTagID = tag.id }
+                                ForEach(TaskPriority.allCases.reversed(), id: \.self) { p in
+                                    Button(p.displayName) { priorityFilter = p }
                                 }
                             } label: {
-                                let name = selectedTagID.flatMap { id in workspace.tags.first(where: { $0.id == id })?.displayName }
-                                filterMenuLabel(icon: "tag", title: name ?? "Tag", active: selectedTagID != nil)
+                                filterMenuLabel(
+                                    icon: "flag",
+                                    title: priorityFilter?.displayName ?? "Priority",
+                                    active: priorityFilter != nil
+                                )
                             }
                             .menuStyle(.borderlessButton)
                             .fixedSize()
-                        }
 
-                        Spacer()
-
-                        Picker("Sort", selection: $sortOrder) {
-                            ForEach(SortMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
+                            if !workspace.tags.isEmpty {
+                                Menu {
+                                    Button("All Tags") { selectedTagID = nil }
+                                    Divider()
+                                    ForEach(workspace.tags) { tag in
+                                        Button(tag.displayName) { selectedTagID = tag.id }
+                                    }
+                                } label: {
+                                    let name = selectedTagID.flatMap { id in workspace.tags.first(where: { $0.id == id })?.displayName }
+                                    filterMenuLabel(icon: "tag", title: name ?? "Tag", active: selectedTagID != nil)
+                                }
+                                .menuStyle(.borderlessButton)
+                                .fixedSize()
                             }
+
+                            Spacer()
+
+                            Picker("Sort", selection: $sortOrder) {
+                                ForEach(SortMode.allCases) { mode in
+                                    Text(mode.rawValue).tag(mode)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(width: 140)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(width: 140)
                     }
                 }
                 .padding(.horizontal, SlateLayout.pageHorizontal)

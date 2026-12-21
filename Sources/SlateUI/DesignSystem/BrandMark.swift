@@ -30,6 +30,24 @@ public struct BrandMark: View {
     }
 }
 
+public struct SlateGlyph: View {
+    public var size: CGFloat
+
+    public init(size: CGFloat = 24) {
+        self.size = size
+    }
+
+    public var body: some View {
+        Text("S")
+            .font(.system(size: size * 0.58, weight: .semibold, design: .rounded))
+            .foregroundStyle(theme.accent)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    @Environment(\.slateTheme) private var theme
+}
+
 public struct ProjectGlyph: View {
     public var symbolName: String
     public var color: Color

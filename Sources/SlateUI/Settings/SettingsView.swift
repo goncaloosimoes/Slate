@@ -10,6 +10,7 @@ public struct SettingsView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @AppStorage(PreferenceKeys.appearanceMode) private var appearanceRaw: String = AppearanceMode.dark.rawValue
     @AppStorage(PreferenceKeys.accent) private var accentRaw: String = AccentChoice.iris.rawValue
+    @AppStorage(PreferenceKeys.settingsSidebarWidth) private var sidebarWidth: Double = 188
     @State private var tab: SettingsTab
 
     public init(workspace: WorkspaceModel?, navigation: NavigationModel, initialTab: SettingsTab = .general) {
@@ -41,11 +42,16 @@ public struct SettingsView: View {
     public var body: some View {
         HStack(spacing: 0) {
             settingsSidebar
-                .frame(width: 188)
+                .frame(width: CGFloat(sidebarWidth))
 
-            Rectangle()
-                .fill(theme.palette.border)
-                .frame(width: 1)
+            SlatePanelResizer(
+                width: Binding(
+                    get: { CGFloat(sidebarWidth) },
+                    set: { sidebarWidth = Double($0) }
+                ),
+                range: 160...240,
+                direction: .trailing
+            )
 
             settingsContent
         }
@@ -271,6 +277,17 @@ private struct AppearanceSettingsPane: View {
     let systemIsDark: Bool
 
     @Environment(\.slateTheme) private var theme
+    @AppStorage(PreferenceKeys.noteFontFamily) private var noteFontFamilyRaw: String = NoteFontFamily.system.rawValue
+    @AppStorage(PreferenceKeys.noteFontSize) private var noteFontSize: Double = 13
+    @AppStorage(PreferenceKeys.noteLineSpacing) private var noteLineSpacingRaw: String = NoteLineSpacing.comfortable.rawValue
+
+    private var noteFontFamily: NoteFontFamily {
+        NoteFontFamily(rawValue: noteFontFamilyRaw) ?? .system
+    }
+
+    private var noteLineSpacing: NoteLineSpacing {
+        NoteLineSpacing(rawValue: noteLineSpacingRaw) ?? .comfortable
+    }
 
     private var selectedAppearance: AppearanceMode {
         AppearanceMode(rawValue: appearanceRaw) ?? .dark
@@ -318,6 +335,71 @@ private struct AppearanceSettingsPane: View {
                 }
                 .padding(SlateSpacing.lg)
             }
+
+            SettingsSection(
+                "Notes",
+                subtitle: "Body text is adjustable. Code blocks always use JetBrains Mono."
+            ) {
+                SettingsRow(
+                    "Body font",
+                    subtitle: "Typeface for regular note text.",
+                    systemImage: "textformat"
+                ) {
+                    Picker("Body font", selection: $noteFontFamilyRaw) {
+                        ForEach(NoteFontFamily.allCases) { family in
+                            Text(family.displayName).tag(family.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 150)
+                }
+
+                SettingsRow(
+                    "Text size",
+                    subtitle: "Point size for note body text.",
+                    systemImage: "textformat.size",
+                    showsTopDivider: true
+                ) {
+                    HStack(spacing: SlateSpacing.sm) {
+                        Slider(value: $noteFontSize, in: 11...22, step: 1)
+                            .frame(width: 120)
+                            .tint(theme.accent)
+                        Text("\(Int(noteFontSize)) pt")
+                            .font(SlateFont.captionMedium)
+                            .monospacedDigit()
+                            .foregroundStyle(theme.palette.textSecondary)
+                            .frame(width: 36, alignment: .trailing)
+                    }
+                }
+
+                SettingsRow(
+                    "Line spacing",
+                    subtitle: "Vertical rhythm between lines of text.",
+                    systemImage: "text.alignleft",
+                    showsTopDivider: true
+                ) {
+                    Picker("Line spacing", selection: $noteLineSpacingRaw) {
+                        ForEach(NoteLineSpacing.allCases) { spacing in
+                            Text(spacing.displayName).tag(spacing.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 150)
+                }
+
+                Rectangle()
+                    .fill(theme.palette.border)
+                    .frame(height: 1)
+
+                NoteStylePreview(
+                    fontFamily: noteFontFamily,
+                    fontSize: CGFloat(noteFontSize),
+                    lineSpacing: noteLineSpacing
+                )
+                .padding(SlateSpacing.lg)
+            }
         }
     }
 
@@ -327,6 +409,59 @@ private struct AppearanceSettingsPane: View {
         case .light: false
         case .dark: true
         }
+    }
+}
+
+private struct NoteStylePreview: View {
+    let fontFamily: NoteFontFamily
+    let fontSize: CGFloat
+    let lineSpacing: NoteLineSpacing
+
+    @Environment(\.slateTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SlateSpacing.md) {
+            Text("The quick brown fox jumps over the lazy dog while you write your notes.")
+                .font(Font(fontFamily.nsFont(size: fontSize)))
+                .foregroundStyle(theme.palette.textPrimary)
+                .lineSpacing(lineSpacing.extraPoints)
+                .fixedSize(horizontal: false, vertical: true)
+
+            codePreview
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var codePreview: some View {
+        let palette = NoteSyntaxHighlighter.Palette(theme: theme)
+        let codeFont = Font(NoteTypography.jetBrainsMono(size: NoteSyntaxHighlighter.codeFontSize(for: fontSize)))
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("// Code blocks use JetBrains Mono")
+                .font(codeFont)
+                .foregroundColor(Color(nsColor: palette.comment))
+            (
+                Text("let ")
+                    .foregroundColor(Color(nsColor: palette.keyword))
+                    + Text("greeting")
+                    .foregroundColor(Color(nsColor: palette.textPrimary))
+                    + Text(" = ")
+                    .foregroundColor(Color(nsColor: palette.textPrimary))
+                    + Text("\"Hello, Slate\"")
+                    .foregroundColor(Color(nsColor: palette.string))
+            )
+            .font(codeFont)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(nsColor: palette.codeBlockBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color(nsColor: palette.codeBlockBorder), lineWidth: 1)
+        )
     }
 }
 
@@ -583,12 +718,12 @@ private struct DataSettingsPane: View {
 
                 SettingsRow(
                     "Export notes",
-                    subtitle: "Write every note as a Markdown file into a folder.",
+                    subtitle: "Write every note as a plain text file into a folder.",
                     systemImage: "text.badge.arrow.up",
                     showsTopDivider: true
                 ) {
                     SlateButton("Export…", kind: .secondary, isSmall: true) {
-                        exportMarkdownNotes()
+                        exportTextNotes()
                     }
                     .disabled(workspace == nil)
                 }
@@ -721,17 +856,17 @@ private struct DataSettingsPane: View {
         }
     }
 
-    private func exportMarkdownNotes() {
+    private func exportTextNotes() {
         guard let workspace else { return }
         let panel = NSOpenPanel()
-        panel.title = "Choose a Folder for Markdown Notes"
+        panel.title = "Choose a Folder for Text Notes"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = "Export Here"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let count = try workspace.exportMarkdownNotes(to: url)
+            let count = try workspace.exportTextNotes(to: url)
             dataStatus = "Exported \(count) \(count == 1 ? "note" : "notes") to \(url.lastPathComponent)."
         } catch {
             dataStatus = "Could not export notes: \(error.localizedDescription)"
@@ -775,7 +910,7 @@ private struct AboutPane: View {
                 VStack(alignment: .leading, spacing: SlateSpacing.lg) {
                     aboutRow(icon: "swift", title: "Native SwiftUI", detail: "Adapted to macOS, not the web.")
                     aboutRow(icon: "externaldrive", title: "Local-first", detail: "Tasks, notes and files stay on this Mac.")
-                    aboutRow(icon: "square.grid.2x2", title: "Plain Markdown", detail: "Your writing remains portable and readable.")
+                    aboutRow(icon: "square.grid.2x2", title: "Plain Text", detail: "Your writing remains portable and readable.")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

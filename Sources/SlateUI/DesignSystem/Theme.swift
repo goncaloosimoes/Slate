@@ -92,7 +92,7 @@ public struct SlatePalette {
         borderStrong: Color(hex: "#30343C"),
         textPrimary: Color(hex: "#ECEFF3"),
         textSecondary: Color(hex: "#969CA7"),
-        textTertiary: Color(hex: "#666D79"),
+        textTertiary: Color(hex: "#767E8A"),
         textDisabled: Color(hex: "#464C55"),
         success: Color(hex: "#4EC98B"),
         warning: Color(hex: "#E6B450"),

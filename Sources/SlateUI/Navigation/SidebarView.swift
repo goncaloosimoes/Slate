@@ -16,7 +16,7 @@ struct SidebarView: View {
                 .padding(.bottom, SlateSpacing.md)
 
             ScrollView(.vertical) {
-                VStack(spacing: 1) {
+                VStack(spacing: 2) {
                     SidebarRow(
                         title: "Inbox",
                         systemImage: "tray",
@@ -47,7 +47,7 @@ struct SidebarView: View {
                     SidebarSectionLabel(
                         "Workspace",
                         trailingSymbol: "plus",
-                        trailingHelp: "New Project (⌥⌘N)"
+                        trailingHelp: "New Project"
                     ) {
                         navigation.presentNewProject()
                     }
@@ -92,6 +92,14 @@ struct SidebarView: View {
                     }
 
                     SidebarRow(
+                        title: "Calendar",
+                        systemImage: "calendar",
+                        isSelected: navigation.selection == .calendar
+                    ) {
+                        navigation.select(.calendar)
+                    }
+
+                    SidebarRow(
                         title: "Statistics",
                         systemImage: "chart.bar.xaxis",
                         isSelected: navigation.selection == .statistics
@@ -131,7 +139,7 @@ struct SidebarView: View {
 
             SlateIconButton(
                 systemImage: "plus",
-                help: "Quick Capture (⌘N)",
+                help: "New Task (\(SlateShortcut.newTask.display))",
                 size: 24
             ) {
                 navigation.presentQuickCapture(mode: .task)
@@ -145,14 +153,14 @@ struct SidebarView: View {
                 navigation.setSidebarCollapsed(true)
             }
         }
-        .padding(.horizontal, 13)
+        .padding(.horizontal, 12)
         .padding(.top, 36)
-        .padding(.bottom, 14)
+        .padding(.bottom, 12)
         .background(WindowDragArea())
     }
 
     private var quickActionsRow: some View {
-        VStack(spacing: 4) {
+        HStack(spacing: 6) {
             SidebarQuickAction(
                 title: "Search",
                 systemImage: "magnifyingglass",
@@ -162,14 +170,21 @@ struct SidebarView: View {
                 navigation.presentSearch()
             }
 
-            SidebarQuickAction(
-                title: "Commands",
+            SlateIconButton(
                 systemImage: "command",
-                shortcut: SlateShortcut.commandPalette.display,
-                help: "Command Palette (\(SlateShortcut.commandPalette.display))"
+                help: "Command Palette (\(SlateShortcut.commandPalette.display))",
+                size: 28
             ) {
                 navigation.presentCommandPalette(.commands)
             }
+            .background(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .fill(theme.palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: SlateRadius.sm, style: .continuous)
+                    .strokeBorder(theme.palette.border, lineWidth: 1)
+            )
         }
     }
 
@@ -196,7 +211,7 @@ struct SidebarView: View {
 
                     Text("⌘,")
                         .font(SlateFont.caption)
-                        .foregroundStyle(theme.palette.textDisabled)
+                        .foregroundStyle(theme.palette.textTertiary)
                 }
                 .padding(.horizontal, SlateSpacing.md)
                 .frame(height: 30)
@@ -239,7 +254,7 @@ private struct SidebarQuickAction: View {
                 Spacer()
                 Text(shortcut)
                     .font(SlateFont.micro)
-                    .foregroundStyle(theme.palette.textDisabled)
+                    .foregroundStyle(theme.palette.textTertiary)
             }
             .padding(.horizontal, SlateSpacing.md)
             .frame(height: 28)

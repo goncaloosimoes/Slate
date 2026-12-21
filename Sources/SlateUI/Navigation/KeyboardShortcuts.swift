@@ -5,20 +5,12 @@ import SwiftUI
 /// the displayed key equivalents can never drift from the real bindings.
 public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
     case commandPalette
-    case quickOpen
     case newTask
     case newNote
-    case newProject
     case search
     case toggleSidebar
-    case toggleInspector
-    case shortcutsHelp
     case inbox
     case today
-    case upcoming
-    case projects
-    case allTasks
-    case statistics
     case notes
     case settings
 
@@ -27,20 +19,12 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .commandPalette: "Command Palette"
-        case .quickOpen: "Go to Anything"
         case .newTask: "New Task"
         case .newNote: "New Note"
-        case .newProject: "New Project"
         case .search: "Search Workspace"
         case .toggleSidebar: "Toggle Sidebar"
-        case .toggleInspector: "Toggle Task Inspector"
-        case .shortcutsHelp: "Keyboard Shortcuts"
         case .inbox: "Go to Inbox"
         case .today: "Go to Today"
-        case .upcoming: "Go to Upcoming"
-        case .projects: "Go to Projects"
-        case .allTasks: "Go to All Tasks"
-        case .statistics: "Go to Statistics"
         case .notes: "Go to Notes"
         case .settings: "Settings"
         }
@@ -50,9 +34,6 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .inbox: "Inbox"
         case .today: "Today"
-        case .projects: "Projects"
-        case .allTasks: "All Tasks"
-        case .statistics: "Statistics"
         case .notes: "Notes"
         default: title
         }
@@ -61,20 +42,12 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
     public var systemImage: String {
         switch self {
         case .commandPalette: "command"
-        case .quickOpen: "arrow.right.circle"
         case .newTask: "plus.circle"
         case .newNote: "square.and.pencil"
-        case .newProject: "square.stack.3d.up"
         case .search: "magnifyingglass"
         case .toggleSidebar: "sidebar.left"
-        case .toggleInspector: "sidebar.right"
-        case .shortcutsHelp: "keyboard"
         case .inbox: "tray"
         case .today: "sun.max"
-        case .upcoming: "calendar"
-        case .projects: "square.stack.3d.up"
-        case .allTasks: "checklist"
-        case .statistics: "chart.bar.xaxis"
         case .notes: "note.text"
         case .settings: "gearshape"
         }
@@ -83,33 +56,21 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
     public var key: KeyEquivalent {
         switch self {
         case .commandPalette: "p"
-        case .quickOpen: "p"
-        case .newTask: "n"
+        case .newTask: "t"
         case .newNote: "n"
-        case .newProject: "n"
         case .search: "k"
         case .toggleSidebar: "b"
-        case .toggleInspector: "j"
-        case .shortcutsHelp: "/"
         case .inbox: "1"
         case .today: "2"
-        case .upcoming: "7"
-        case .projects: "3"
-        case .allTasks: "4"
-        case .statistics: "5"
-        case .notes: "6"
+        case .notes: "3"
         case .settings: ","
         }
     }
 
     public var modifiers: EventModifiers {
         switch self {
-        case .commandPalette, .newNote:
+        case .commandPalette:
             [.command, .shift]
-        case .newProject:
-            [.command, .option]
-        case .settings:
-            [.command]
         default:
             [.command]
         }
@@ -128,13 +89,13 @@ public enum SlateShortcut: String, CaseIterable, Identifiable, Sendable {
 
     public var group: ShortcutGroup {
         switch self {
-        case .commandPalette, .quickOpen, .shortcutsHelp, .settings:
+        case .commandPalette, .settings:
             .general
-        case .newTask, .newNote, .newProject, .search:
+        case .newTask, .newNote, .search:
             .capture
-        case .inbox, .today, .upcoming, .projects, .allTasks, .statistics, .notes:
+        case .inbox, .today, .notes:
             .navigate
-        case .toggleSidebar, .toggleInspector:
+        case .toggleSidebar:
             .workspace
         }
     }
@@ -180,10 +141,6 @@ public extension NavigationModel {
         switch shortcut {
         case .inbox: select(.inbox)
         case .today: select(.today)
-        case .upcoming: select(.upcoming)
-        case .projects: select(.projects)
-        case .allTasks: select(.allTasks)
-        case .statistics: select(.statistics)
         case .notes: select(.notes)
         default: break
         }

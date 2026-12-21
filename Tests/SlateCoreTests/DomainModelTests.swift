@@ -64,6 +64,34 @@ struct DomainModelTests {
         #expect(abs(week.duration - 7 * 86_400) < 0.1)
     }
 
+    @Test("Task calendar groups scheduled tasks by day and preserves time when moved")
+    func taskCalendarGroupingAndMove() {
+        let calendar = TestSupport.calendar()
+        let first = TaskItem(title: "First", dueAt: TestSupport.date(2026, 5, 12, 9))
+        let second = TaskItem(title: "Second", dueAt: TestSupport.date(2026, 5, 12, 17))
+        let otherDay = TaskItem(title: "Other", dueAt: TestSupport.date(2026, 5, 13, 12))
+        let unscheduled = TaskItem(title: "Unscheduled")
+
+        let grouped = TaskCalendar.tasksByDay(
+            [second, unscheduled, otherDay, first],
+            calendar: calendar
+        )
+        let may12 = TestSupport.date(2026, 5, 12, 0)
+        let may13 = TestSupport.date(2026, 5, 13, 0)
+
+        #expect(grouped[may12]?.map(\.id) == [first.id, second.id])
+        #expect(grouped[may13]?.map(\.id) == [otherDay.id])
+        #expect(grouped.values.flatMap(\.self).count == 3)
+
+        let moved = TaskCalendar.moveDueDate(
+            second,
+            to: TestSupport.date(2026, 5, 20, 23),
+            calendar: calendar
+        )
+        #expect(moved?.dueAt == TestSupport.date(2026, 5, 20, 17))
+        #expect(TaskCalendar.moveDueDate(unscheduled, to: may13, calendar: calendar) == nil)
+    }
+
     @Test("Validation rejects blank titles and names")
     func validationRejectsBlankValues() {
         #expect(throws: DomainValidationError.self) {
@@ -75,11 +103,12 @@ struct DomainModelTests {
         #expect((try? TaskItem(title: "  Real title  ").validate()) != nil)
     }
 
-    @Test("Note titles fall back to the first Markdown line")
+    @Test("Note titles fall back to the first text line")
     func noteDisplayTitleFallback() {
-        let note = Note(title: "", bodyMarkdown: "\n## A markdown heading\n\nBody text.")
-        #expect(note.displayTitle == "A markdown heading")
-        #expect(note.wordCount == 6)
+        let note = Note(title: "", bodyMarkdown: "\n## A plain text heading\n\nBody text.")
+        #expect(note.displayTitle == "## A plain text heading")
+        #expect(note.wordCount == 7)
+        #expect(note.excerpt == "## A plain text heading\n\nBody text.")
 
         let untitled = Note(title: "   ", bodyMarkdown: "")
         #expect(untitled.displayTitle == "Untitled Note")

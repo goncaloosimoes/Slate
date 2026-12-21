@@ -52,7 +52,7 @@ func runSnapshots() throws {
     }
 
     let navigation = NavigationModel()
-    let pageSize = CGSize(width: 1180, height: 760)
+    let pageSize = CGSize(width: 1440, height: 900)
     let settingsSize = CGSize(width: 760, height: 540)
 
     func setTheme(_ mode: AppearanceMode, accent: AccentChoice = .iris) {
@@ -70,6 +70,7 @@ func runSnapshots() throws {
         ("today", .today),
         ("projects", .projects),
         ("all-tasks", .allTasks),
+        ("calendar", .calendar),
         ("statistics", .statistics),
         ("notes", .notes)
     ]
@@ -166,7 +167,7 @@ func runSnapshots() throws {
     let folderSpecs = populated.createFolder(name: "Architecture")!
     let note1 = populated.createNote(
         title: "Slate Design Principles",
-        bodyMarkdown: "# Calm Productivity\n\nKeep writing and tasks close together.\n\n- [x] Dark-first palette\n- [ ] Markdown preview\n\n> Local-first storage keeps everything fast.",
+        bodyMarkdown: "Calm Productivity\n\nKeep writing and tasks close together. Use `inline code` when a short expression is enough.\n\n```swift\nstruct Note {\n    let title: String\n    // Code blocks use JetBrains Mono\n    func greet() -> String {\n        \"Hello, \\(title)\"\n    }\n}\n```\n\nLocal-first storage keeps everything fast.",
         folderID: folderSpecs.id,
         projectID: projOrbit.id,
         isFavorite: true
@@ -191,6 +192,15 @@ func runSnapshots() throws {
         RootView(workspace: populated, navigation: popNav),
         size: pageSize,
         name: "dark-populated-project",
+        isDark: true,
+        outputURL: outputURL
+    )
+
+    popNav.select(.calendar)
+    try render(
+        RootView(workspace: populated, navigation: popNav),
+        size: pageSize,
+        name: "dark-populated-calendar",
         isDark: true,
         outputURL: outputURL
     )

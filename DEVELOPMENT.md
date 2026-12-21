@@ -129,7 +129,7 @@ version 2 adds saved filters.
 | `subtasks` | Ordered task checklist |
 | `tags`, `task_tags` | Many-to-many task tags |
 | `note_folders` | Self-referencing folder hierarchy |
-| `notes` | Markdown body and note placement |
+| `notes` | Plain text body and note placement |
 | `note_tasks` | Many-to-many note/task links |
 | `attachments` | File metadata and relative path |
 | `recurrence_rules` | Optional recurring task rule |
@@ -233,6 +233,11 @@ All Tasks includes a List/Kanban view switch. Its Kanban columns use
 `WorkspaceModel.setTaskStatus`; drag-and-drop also calls
 `WorkspaceModel.reorderTask` to preserve column order.
 
+Calendar is a `SidebarSelection` destination routed by `ContentRouter`. It
+groups scheduled `TaskItem` values by `dueAt`, edits dates through
+`WorkspaceModel.updateTask`, and uses `TaskCalendar` for deterministic grouping
+and date moves.
+
 ### Empty states
 
 Empty states remain first-class. They explain the zero-data case without
@@ -253,9 +258,22 @@ Keys are centralized in `PreferenceKeys`:
 | `ui.sidebarCollapsed` | Bool | `false` |
 | `ui.sidebarSelection` | stable string | startup view |
 | `ui.projectsExpanded` | Bool | `true` |
+| `notes.fontFamily` | `NoteFontFamily` raw value | `system` |
+| `notes.fontSize` | Double (pt) | `13` |
+| `notes.lineSpacing` | `NoteLineSpacing` raw value | `comfortable` |
 
 `NavigationModel` reads startup and navigation keys. Views use `@AppStorage`
-for appearance, accent and behavior preferences.
+for appearance, accent, note typography and behavior preferences.
+
+### Note editor
+
+The note editor wraps an `NSTextView` built with TextKit 1 so a custom
+`NSLayoutManager` can paint rounded backgrounds behind fenced code blocks.
+`NoteSyntaxHighlighter` reparses the text on edits and applies JetBrains Mono
+plus token colors to code, while the body uses the note typography
+preferences. JetBrains Mono files live in `Sources/SlateUI/Resources/Fonts`
+and are registered from `Bundle.module` on first use.
+
 
 ## Testing
 

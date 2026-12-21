@@ -24,40 +24,36 @@ guard let representation = NSBitmapImageRep(
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: representation)
 
-let inset: CGFloat = 108
+let inset: CGFloat = 80
 let tile = canvas.insetBy(dx: inset, dy: inset)
-let radius: CGFloat = 186
+let radius: CGFloat = 196
 let tilePath = NSBezierPath(roundedRect: tile, xRadius: radius, yRadius: radius)
 
-let shadow = NSShadow()
-shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
-shadow.shadowBlurRadius = 26
-shadow.shadowOffset = NSSize(width: 0, height: -16)
-shadow.set()
-
-let top = NSColor(srgbRed: 0.565, green: 0.573, blue: 0.996, alpha: 1)
-let bottom = NSColor(srgbRed: 0.376, green: 0.392, blue: 0.902, alpha: 1)
-let gradient = NSGradient(starting: top, ending: bottom)
-gradient?.draw(in: tilePath, angle: -90)
+NSColor(srgbRed: 0.043, green: 0.047, blue: 0.055, alpha: 1).setFill()
+tilePath.fill()
 
 NSGraphicsContext.restoreGraphicsState()
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: representation)
 
-NSColor.white.withAlphaComponent(0.18).setStroke()
-tilePath.lineWidth = 3
-tilePath.stroke()
-
-func bar(width: CGFloat, y: CGFloat, alpha: CGFloat) {
-    let x = tile.midX - 196
-    let rect = NSRect(x: x, y: y, width: width, height: 64)
-    NSColor.white.withAlphaComponent(alpha).setFill()
-    NSBezierPath(roundedRect: rect, xRadius: 32, yRadius: 32).fill()
+guard let font = NSFont(name: "JetBrainsMonoNFM-Bold", size: 204) else {
+    fatalError("JetBrainsMono Nerd Font Bold is not installed")
 }
 
-bar(width: 392, y: 612, alpha: 0.96)
-bar(width: 278, y: 480, alpha: 0.60)
-bar(width: 164, y: 348, alpha: 0.32)
+let word = "slate"
+let attributes: [NSAttributedString.Key: Any] = [
+    .font: font,
+    .foregroundColor: NSColor(srgbRed: 0.925, green: 0.937, blue: 0.953, alpha: 1)
+]
+let text = NSAttributedString(string: word, attributes: attributes)
+let textSize = text.size()
+let textRect = NSRect(
+    x: tile.midX - textSize.width / 2,
+    y: tile.midY - textSize.height / 2,
+    width: textSize.width,
+    height: textSize.height
+)
+text.draw(in: textRect)
 
 NSGraphicsContext.restoreGraphicsState()
 

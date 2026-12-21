@@ -18,6 +18,8 @@ struct ContentRouter: View {
                 ProjectsView()
             case .allTasks:
                 AllTasksView()
+            case .calendar:
+                CalendarView()
             case .statistics:
                 StatisticsView()
             case .notes:

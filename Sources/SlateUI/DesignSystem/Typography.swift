@@ -43,7 +43,12 @@ public enum SlateRadius {
 }
 
 public enum SlateLayout {
-    public static let sidebarWidth: CGFloat = 242
+    public static let sidebarWidth: CGFloat = 240
+    public static let sidebarMinWidth: CGFloat = 200
+    public static let sidebarMaxWidth: CGFloat = 360
+    public static let taskInspectorWidth: CGFloat = 340
+    public static let taskInspectorMinWidth: CGFloat = 300
+    public static let taskInspectorMaxWidth: CGFloat = 520
     public static let rowHeight: CGFloat = 32
     public static let pageHorizontal: CGFloat = 24
     public static let pageTopInset: CGFloat = 32

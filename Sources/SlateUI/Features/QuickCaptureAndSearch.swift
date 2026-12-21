@@ -1,7 +1,7 @@
 import SwiftUI
 import SlateCore
 
-// MARK: - Quick Capture Sheet (⌘N / ⇧⌘N)
+// MARK: - Quick Capture Sheet (⌘T / ⌘N)
 
 struct QuickCaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -13,19 +13,12 @@ struct QuickCaptureSheet: View {
     @State private var title: String = ""
     @State private var bodyText: String = ""
     @State private var priority: TaskPriority = .none
-    @State private var dueOption: DueOption = .none
+    @State private var selectedDueDate: Date? = nil
+    @State private var showDueCalendarPopover = false
     @State private var selectedProjectID: UUID? = nil
     @State private var isInbox: Bool = true
     @State private var selectedFolderID: UUID? = nil
     @FocusState private var isTitleFocused: Bool
-
-    enum DueOption: String, CaseIterable, Identifiable {
-        case none = "No date"
-        case today = "Today"
-        case tomorrow = "Tomorrow"
-        case nextWeek = "Next Week"
-        var id: String { rawValue }
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,7 +55,7 @@ struct QuickCaptureSheet: View {
 
                 ZStack(alignment: .topLeading) {
                     if bodyText.isEmpty {
-                        Text(mode == .task ? "Details or notes (optional)…" : "Write in Markdown…")
+                        Text(mode == .task ? "Details or notes (optional)…" : "Write a note…")
                             .font(SlateFont.body)
                             .foregroundStyle(theme.palette.textDisabled)
                             .padding(.top, 8)
@@ -107,16 +100,23 @@ struct QuickCaptureSheet: View {
         .background(theme.palette.background)
         .onAppear {
             mode = navigation.quickCaptureMode
-            if case let .project(projID) = navigation.selection {
+            if let presetDue = navigation.quickCaptureDueDate {
+                selectedDueDate = presetDue
+                isInbox = false
+                navigation.quickCaptureDueDate = nil
+            } else if case let .project(projID) = navigation.selection {
                 selectedProjectID = projID
                 isInbox = false
             } else if navigation.selection == .today {
-                dueOption = .today
+                selectedDueDate = TaskDateHelper.todayDue(from: workspace.currentDate)
                 isInbox = false
             } else {
                 isInbox = true
             }
             isTitleFocused = true
+            DispatchQueue.main.async {
+                isTitleFocused = true
+            }
         }
     }
 
@@ -130,19 +130,27 @@ struct QuickCaptureSheet: View {
 
     private var taskOptions: some View {
         HStack(spacing: SlateSpacing.md) {
-            Menu {
-                ForEach(DueOption.allCases) { opt in
-                    Button(opt.rawValue) { dueOption = opt }
-                }
+            Button {
+                showDueCalendarPopover.toggle()
             } label: {
+                let dueLabel: String = if let selectedDueDate {
+                    TaskDateHelper.shortLabel(for: selectedDueDate, reference: workspace.currentDate)
+                } else {
+                    "Due Date"
+                }
                 pillLabel(
                     icon: "calendar",
-                    text: dueOption == .none ? "Due Date" : dueOption.rawValue,
-                    active: dueOption != .none
+                    text: dueLabel,
+                    active: selectedDueDate != nil
                 )
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            .buttonStyle(.plain)
+            .popover(isPresented: $showDueCalendarPopover, arrowEdge: .bottom) {
+                TaskDueCalendarPopover(
+                    selectedDate: $selectedDueDate,
+                    referenceDate: workspace.currentDate
+                )
+            }
 
             Menu {
                 ForEach(TaskPriority.allCases, id: \.self) { item in
@@ -258,17 +266,11 @@ struct QuickCaptureSheet: View {
     private func save() {
         guard canSave else { return }
         if mode == .task {
-            let dueAt: Date? = switch dueOption {
-            case .none: nil
-            case .today: TaskDateHelper.todayDue(from: workspace.currentDate)
-            case .tomorrow: TaskDateHelper.tomorrowDue(from: workspace.currentDate)
-            case .nextWeek: TaskDateHelper.nextWeekDue(from: workspace.currentDate)
-            }
             if let created = workspace.createTask(
                 title: title,
                 details: bodyText,
                 priority: priority,
-                dueAt: dueAt,
+                dueAt: selectedDueDate,
                 isInbox: isInbox && selectedProjectID == nil,
                 projectID: selectedProjectID
             ) {

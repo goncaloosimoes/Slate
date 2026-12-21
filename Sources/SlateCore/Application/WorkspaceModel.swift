@@ -445,7 +445,18 @@ public final class WorkspaceModel {
         updated.updatedAt = now()
         performMutation {
             try dependencies.tasks.save(updated)
-            try refreshFromPersistence()
+            if let index = tasks.firstIndex(where: { $0.id == updated.id }) {
+                let previous = tasks[index]
+                tasks[index] = updated
+                let affectsCounts = previous.status != updated.status
+                    || previous.isInbox != updated.isInbox
+                    || previous.dueAt != updated.dueAt
+                if affectsCounts {
+                    try refreshTaskCountsAndMissedReminders()
+                }
+            } else {
+                try refreshFromPersistence()
+            }
         }
     }
 
@@ -927,7 +938,24 @@ public final class WorkspaceModel {
         updated.updatedAt = now()
         performMutation {
             try dependencies.notes.save(updated)
-            try refreshFromPersistence()
+            if let index = notes.firstIndex(where: { $0.id == updated.id }) {
+                let previous = notes[index]
+                if index == 0 {
+                    notes[0] = updated
+                } else {
+                    notes.remove(at: index)
+                    notes.insert(updated, at: 0)
+                }
+                if previous.folderID != updated.folderID || previous.isFavorite != updated.isFavorite {
+                    let noteCounts = try dependencies.notes.counts()
+                    let folderCounts = try dependencies.notes.noteCountsByFolder()
+                    folderTrees = NoteFolderTree.build(from: folders, noteCounts: folderCounts)
+                    counts.notes = noteCounts.total
+                    counts.favoriteNotes = noteCounts.favorites
+                }
+            } else {
+                try refreshFromPersistence()
+            }
         }
     }
 
@@ -1174,6 +1202,23 @@ public final class WorkspaceModel {
         default:
             return lhs.sortOrder < rhs.sortOrder
         }
+    }
+
+    private func refreshTaskCountsAndMissedReminders() throws {
+        let current = now()
+        let taskCounts = try dependencies.tasks.counts(on: current, calendar: calendar)
+        let taskByID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) })
+        missedReminders = reminders.values.compactMap { reminder -> MissedReminderItem? in
+            guard reminder.isPending,
+                  reminder.remindAt <= current,
+                  let task = taskByID[reminder.taskID],
+                  !task.isCompleted else { return nil }
+            return MissedReminderItem(task: task, reminder: reminder)
+        }
+        counts.inbox = taskCounts.inboxOpen
+        counts.today = taskCounts.todayOpen
+        counts.openTasks = taskCounts.allOpen
+        counts.completedToday = taskCounts.completedToday
     }
 
     func refreshFromPersistence() throws {

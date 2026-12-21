@@ -10,24 +10,17 @@ struct NotesView: View {
         case unfiled
         case folder(UUID)
     }
-
-    enum EditorMode: String, CaseIterable, Identifiable {
-        case edit = "Edit"
-        case split = "Split"
-        case preview = "Preview"
-        var id: String { rawValue }
-    }
-
     @Environment(\.slateTheme) private var theme
     @Environment(WorkspaceModel.self) private var workspace
     @Environment(NavigationModel.self) private var navigation
 
     @State private var scope: NoteScope = .all
     @State private var searchText: String = ""
-    @State private var editorMode: EditorMode = .split
     @State private var isCreatingFolder = false
     @State private var newFolderName = ""
     @State private var newFolderParentID: UUID? = nil
+    @AppStorage(PreferenceKeys.notesFolderWidth) private var folderWidth: Double = 170
+    @AppStorage(PreferenceKeys.notesListWidth) private var listWidth: Double = 220
 
     private var filteredNotes: [Note] {
         let scoped: [Note] = switch scope {
@@ -62,7 +55,7 @@ struct NotesView: View {
     var body: some View {
         WorkspacePage(
             title: "Notes",
-            subtitle: "Markdown notes, kept close to your work.",
+            subtitle: "Plain text notes, kept close to your work.",
             trailing: {
                 HStack(spacing: SlateSpacing.sm) {
                     SlateButton("New Folder", systemImage: "folder.badge.plus", kind: .secondary, isSmall: true) {
@@ -79,7 +72,7 @@ struct NotesView: View {
                 EmptyStateView(
                     systemImage: "note.text",
                     title: "No notes yet",
-                    message: "Notes and folders will live here, with plain Markdown you can always read and edit.",
+                    message: "Notes and folders will live here, with plain text you can always read and edit.",
                     actionTitle: "Create First Note"
                 ) {
                     createNoteInCurrentScope()
@@ -87,14 +80,28 @@ struct NotesView: View {
             } else {
                 HStack(spacing: 0) {
                     folderRail
-                        .frame(width: 170)
+                        .frame(width: CGFloat(folderWidth))
 
-                    Rectangle().fill(theme.palette.border).frame(width: 1)
+                    SlatePanelResizer(
+                        width: Binding(
+                            get: { CGFloat(folderWidth) },
+                            set: { folderWidth = Double($0) }
+                        ),
+                        range: 140...280,
+                        direction: .trailing
+                    )
 
                     noteListPane
-                        .frame(width: 220)
+                        .frame(width: CGFloat(listWidth))
 
-                    Rectangle().fill(theme.palette.border).frame(width: 1)
+                    SlatePanelResizer(
+                        width: Binding(
+                            get: { CGFloat(listWidth) },
+                            set: { listWidth = Double($0) }
+                        ),
+                        range: 180...360,
+                        direction: .trailing
+                    )
 
                     editorPane
                         .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
@@ -222,7 +229,7 @@ struct NotesView: View {
 
     private var noteListPane: some View {
         VStack(spacing: 0) {
-            SlateSearchField("Search notes…", text: $searchText)
+            SlateSearchField("Search notes…", text: $searchText, showsShortcut: false)
                 .padding(SlateSpacing.md)
 
             Rectangle().fill(theme.palette.border).frame(height: 1)
@@ -267,12 +274,12 @@ struct NotesView: View {
     @ViewBuilder
     private var editorPane: some View {
         if let note = activeNote {
-            NoteEditorView(note: note, editorMode: $editorMode)
+            NoteEditorView(note: note)
         } else {
             EmptyStateView(
                 systemImage: "square.and.pencil",
                 title: "Select or create a note",
-                message: "Pick a note from the list or start writing a new Markdown document.",
+                message: "Pick a note from the list or start writing a new plain text note.",
                 actionTitle: "New Note"
             ) {
                 createNoteInCurrentScope()
@@ -514,20 +521,37 @@ private struct NoteListRow: View {
     }
 }
 
-// MARK: - Note Markdown Editor & Preview
+// MARK: - Plain Text Editor
 
 private struct NoteEditorView: View {
     let note: Note
-    @Binding var editorMode: NotesView.EditorMode
 
     @Environment(\.slateTheme) private var theme
     @Environment(WorkspaceModel.self) private var workspace
     @Environment(NavigationModel.self) private var navigation
     @AppStorage(PreferenceKeys.confirmDeletions) private var confirmDeletions: Bool = true
+    @AppStorage(PreferenceKeys.noteFontFamily) private var noteFontFamilyRaw: String = NoteFontFamily.system.rawValue
+    @AppStorage(PreferenceKeys.noteFontSize) private var noteFontSize: Double = 13
+    @AppStorage(PreferenceKeys.noteLineSpacing) private var noteLineSpacingRaw: String = NoteLineSpacing.comfortable.rawValue
 
     @State private var titleDraft: String = ""
     @State private var bodyDraft: String = ""
     @State private var showDeleteConfirm = false
+    @State private var autosaveTask: Task<Void, Never>?
+    @State private var isSyncingDrafts = false
+    @State private var codeInsertion: CodeInsertionRequest?
+
+    private var noteFontFamily: NoteFontFamily {
+        NoteFontFamily(rawValue: noteFontFamilyRaw) ?? .system
+    }
+
+    private var noteLineSpacing: NoteLineSpacing {
+        NoteLineSpacing(rawValue: noteLineSpacingRaw) ?? .comfortable
+    }
+
+    /// Shared leading/trailing margin for the toolbar, title, body and metadata
+    /// so every line in the editor starts on the same vertical edge.
+    private let contentInset = SlateSpacing.xxl
 
     var body: some View {
         VStack(spacing: 0) {
@@ -535,49 +559,40 @@ private struct NoteEditorView: View {
             Rectangle().fill(theme.palette.border).frame(height: 1)
 
             VStack(alignment: .leading, spacing: 0) {
-                TextField("Untitled Note", text: $titleDraft)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(theme.palette.textPrimary)
-                    .padding(.horizontal, SlateSpacing.xxl)
-                    .padding(.top, SlateSpacing.xl)
-                    .padding(.bottom, SlateSpacing.md)
-                    .onChange(of: titleDraft) { _, newValue in
-                        if newValue != note.title {
-                            var updated = note
-                            updated.title = newValue
-                            workspace.updateNote(updated)
-                        }
+                ZStack(alignment: .leading) {
+                    if titleDraft.isEmpty {
+                        Text("Untitled Note")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(theme.palette.textPrimary)
                     }
 
-                Group {
-                    switch editorMode {
-                    case .edit:
-                        markdownTextEditor
-                    case .preview:
-                        MarkdownPreviewView(markdown: bodyDraft) { updatedMarkdown in
-                            bodyDraft = updatedMarkdown
-                            saveBody(updatedMarkdown)
+                    TextField("", text: $titleDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .onSubmit {
+                            flushPendingSave(for: note.id)
                         }
-                    case .split:
-                        HSplitView {
-                            markdownTextEditor
-                                .frame(minWidth: 160, maxWidth: .infinity, maxHeight: .infinity)
-                            MarkdownPreviewView(markdown: bodyDraft) { updatedMarkdown in
-                                bodyDraft = updatedMarkdown
-                                saveBody(updatedMarkdown)
-                            }
-                            .frame(minWidth: 160, maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
                 }
+                    .padding(.horizontal, contentInset)
+                    .padding(.top, SlateSpacing.xl)
+                    .padding(.bottom, SlateSpacing.md)
+                    .onChange(of: titleDraft) { _, _ in
+                        scheduleAutosave(for: note.id)
+                    }
+
+                plainTextEditor
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             bottomMetadataBar
         }
         .onAppear { syncDrafts() }
-        .onChange(of: note.id) { _, _ in syncDrafts() }
+        .onDisappear { flushPendingSave(for: note.id) }
+        .onChange(of: note.id) { oldID, _ in
+            flushPendingSave(for: oldID)
+            syncDrafts()
+        }
         .confirmationDialog(
             "Delete \"\(note.displayTitle)\"?",
             isPresented: $showDeleteConfirm,
@@ -593,15 +608,36 @@ private struct NoteEditorView: View {
     }
 
     private func syncDrafts() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        isSyncingDrafts = true
         titleDraft = note.title
         bodyDraft = note.bodyMarkdown
+        isSyncingDrafts = false
     }
 
-    private func saveBody(_ text: String) {
-        if text != note.bodyMarkdown {
-            var updated = note
-            updated.bodyMarkdown = text
-            workspace.updateNote(updated)
+    private func scheduleAutosave(for noteID: UUID) {
+        guard !isSyncingDrafts else { return }
+        autosaveTask?.cancel()
+        autosaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            commitDrafts(for: noteID)
+        }
+    }
+
+    private func flushPendingSave(for noteID: UUID) {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        commitDrafts(for: noteID)
+    }
+
+    private func commitDrafts(for noteID: UUID) {
+        guard var current = workspace.findNote(id: noteID) else { return }
+        if titleDraft != current.title || bodyDraft != current.bodyMarkdown {
+            current.title = titleDraft
+            current.bodyMarkdown = bodyDraft
+            workspace.updateNote(current)
         }
     }
 
@@ -660,14 +696,21 @@ private struct NoteEditorView: View {
 
             Spacer(minLength: SlateSpacing.xs)
 
-            Picker("Mode", selection: $editorMode) {
-                ForEach(NotesView.EditorMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+            Menu {
+                ForEach(CodeLanguage.allCases) { language in
+                    Button(language.displayName) {
+                        insertCodeBlock(language.fenceTag)
+                    }
                 }
+            } label: {
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.palette.textSecondary)
+                    .frame(width: 26, height: 26)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 156)
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Insert Code Block")
 
             Menu {
                 Button("Create Linked Task") {
@@ -715,7 +758,7 @@ private struct NoteEditorView: View {
                 }
             }
         }
-        .padding(.horizontal, SlateSpacing.lg)
+        .padding(.horizontal, contentInset - 6)
         .padding(.vertical, SlateSpacing.sm)
     }
 
@@ -734,25 +777,35 @@ private struct NoteEditorView: View {
         .overlay(RoundedRectangle(cornerRadius: SlateRadius.xs).strokeBorder(theme.palette.border, lineWidth: 1))
     }
 
-    private var markdownTextEditor: some View {
+    private var plainTextEditor: some View {
         ZStack(alignment: .topLeading) {
-            if bodyDraft.isEmpty {
-                Text("Start writing in Markdown…\n\nTip: Use # for headings, - [ ] for checklists, and **bold** for emphasis.")
-                    .font(SlateFont.mono)
-                    .foregroundStyle(theme.palette.textDisabled)
-                    .padding(.horizontal, SlateSpacing.xxl + 5)
-                    .padding(.top, 8)
+            NoteTextEditor(
+                text: $bodyDraft,
+                fontFamily: noteFontFamily,
+                fontSize: CGFloat(noteFontSize),
+                lineSpacing: noteLineSpacing,
+                theme: theme,
+                insertionRequest: codeInsertion
+            )
+            .padding(.horizontal, contentInset)
+            .padding(.top, 1)
+            .padding(.bottom, SlateSpacing.lg)
+            .onChange(of: bodyDraft) { _, _ in
+                scheduleAutosave(for: note.id)
             }
-            TextEditor(text: $bodyDraft)
-                .font(SlateFont.mono)
-                .foregroundStyle(theme.palette.textPrimary)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, SlateSpacing.xxl)
-                .padding(.bottom, SlateSpacing.lg)
-                .onChange(of: bodyDraft) { _, newValue in
-                    saveBody(newValue)
-                }
+
+            if bodyDraft.isEmpty {
+                Text("Start writing a note…")
+                    .font(Font(noteFontFamily.nsFont(size: CGFloat(noteFontSize))))
+                    .foregroundStyle(theme.palette.textDisabled)
+                    .padding(.horizontal, contentInset)
+                    .allowsHitTesting(false)
+            }
         }
+    }
+
+    private func insertCodeBlock(_ language: String) {
+        codeInsertion = CodeInsertionRequest(language: language)
     }
 
     @ViewBuilder
@@ -820,7 +873,7 @@ private struct NoteEditorView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, SlateSpacing.xl)
+                    .padding(.horizontal, contentInset)
                     .padding(.vertical, SlateSpacing.sm)
                 }
                 .scrollIndicators(.hidden)
@@ -828,7 +881,8 @@ private struct NoteEditorView: View {
 
             Rectangle().fill(theme.palette.border).frame(height: 1)
             HStack {
-                Text("\(note.wordCount) words · \(bodyDraft.count) characters")
+                let liveWords = bodyDraft.split { $0.isWhitespace || $0.isNewline }.count
+                Text("\(liveWords) words · \(bodyDraft.count) characters")
                     .font(SlateFont.caption)
                     .monospacedDigit()
                     .foregroundStyle(theme.palette.textTertiary)
@@ -837,148 +891,16 @@ private struct NoteEditorView: View {
                     .font(SlateFont.caption)
                     .foregroundStyle(theme.palette.textDisabled)
             }
-            .padding(.horizontal, SlateSpacing.xl)
+            .padding(.horizontal, contentInset)
             .padding(.vertical, 8)
             .background(theme.palette.sidebar.opacity(0.4))
         }
     }
 
     private func deleteSelf() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
         navigation.selectedNoteID = nil
         workspace.deleteNote(note)
-    }
-}
-
-// MARK: - Markdown Preview
-
-private struct MarkdownPreviewView: View {
-    let markdown: String
-    let onUpdateMarkdown: (String) -> Void
-
-    @Environment(\.slateTheme) private var theme
-
-    private struct LineItem: Identifiable {
-        let id: Int
-        let raw: String
-    }
-
-    private var lines: [LineItem] {
-        markdown.components(separatedBy: .newlines).enumerated().map { LineItem(id: $0.offset, raw: $0.element) }
-    }
-
-    var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 6) {
-                if markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("Nothing to preview yet.")
-                        .font(SlateFont.small)
-                        .foregroundStyle(theme.palette.textDisabled)
-                } else {
-                    ForEach(lines) { item in
-                        renderLine(item.raw, index: item.id)
-                    }
-                }
-            }
-            .padding(.horizontal, SlateSpacing.xxl)
-            .padding(.bottom, SlateSpacing.xxl)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    @ViewBuilder
-    private func renderLine(_ line: String, index: Int) -> some View {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            Spacer().frame(height: 6)
-        } else if trimmed.hasPrefix("### ") {
-            inlineMarkdown(String(trimmed.dropFirst(4)))
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(theme.palette.textPrimary)
-                .padding(.top, 6)
-        } else if trimmed.hasPrefix("## ") {
-            inlineMarkdown(String(trimmed.dropFirst(3)))
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(theme.palette.textPrimary)
-                .padding(.top, 8)
-        } else if trimmed.hasPrefix("# ") {
-            inlineMarkdown(String(trimmed.dropFirst(2)))
-                .font(.system(size: 19, weight: .bold))
-                .foregroundStyle(theme.palette.textPrimary)
-                .padding(.top, 10)
-        } else if trimmed.hasPrefix("- [ ] ") || trimmed.hasPrefix("- [x] ") || trimmed.hasPrefix("- [X] ") {
-            let isChecked = trimmed.hasPrefix("- [x] ") || trimmed.hasPrefix("- [X] ")
-            let text = String(trimmed.dropFirst(6))
-            Button {
-                toggleChecklistLine(at: index, currentlyChecked: isChecked)
-            } label: {
-                HStack(alignment: .top, spacing: SlateSpacing.sm) {
-                    Image(systemName: isChecked ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 13))
-                        .foregroundStyle(isChecked ? theme.palette.success : theme.palette.textTertiary)
-                        .padding(.top, 2)
-                    inlineMarkdown(text)
-                        .font(SlateFont.body)
-                        .foregroundStyle(isChecked ? theme.palette.textTertiary : theme.palette.textPrimary)
-                        .strikethrough(isChecked)
-                }
-            }
-            .buttonStyle(.plain)
-        } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-            HStack(alignment: .top, spacing: SlateSpacing.sm) {
-                Text("•")
-                    .font(SlateFont.body)
-                    .foregroundStyle(theme.accent)
-                inlineMarkdown(String(trimmed.dropFirst(2)))
-                    .font(SlateFont.body)
-                    .foregroundStyle(theme.palette.textPrimary)
-            }
-        } else if trimmed.hasPrefix("> ") {
-            HStack(spacing: SlateSpacing.md) {
-                Rectangle()
-                    .fill(theme.accent.opacity(0.6))
-                    .frame(width: 3)
-                inlineMarkdown(String(trimmed.dropFirst(2)))
-                    .font(SlateFont.body)
-                    .foregroundStyle(theme.palette.textSecondary)
-            }
-            .padding(.vertical, 2)
-        } else if trimmed.hasPrefix("---") || trimmed.hasPrefix("***") {
-            Rectangle()
-                .fill(theme.palette.border)
-                .frame(height: 1)
-                .padding(.vertical, 6)
-        } else if trimmed.hasPrefix("```") {
-            EmptyView()
-        } else {
-            inlineMarkdown(line)
-                .font(SlateFont.body)
-                .foregroundStyle(theme.palette.textPrimary)
-                .lineSpacing(3)
-        }
-    }
-
-    private func inlineMarkdown(_ text: String) -> Text {
-        if let attributed = try? AttributedString(
-            markdown: text,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            return Text(attributed)
-        }
-        return Text(text)
-    }
-
-    private func toggleChecklistLine(at index: Int, currentlyChecked: Bool) {
-        var allLines = markdown.components(separatedBy: .newlines)
-        guard allLines.indices.contains(index) else { return }
-        if currentlyChecked {
-            allLines[index] = allLines[index]
-                .replacingOccurrences(of: "- [x] ", with: "- [ ] ")
-                .replacingOccurrences(of: "- [X] ", with: "- [ ] ")
-        } else {
-            allLines[index] = allLines[index]
-                .replacingOccurrences(of: "- [ ] ", with: "- [x] ")
-        }
-        onUpdateMarkdown(allLines.joined(separator: "\n"))
     }
 }

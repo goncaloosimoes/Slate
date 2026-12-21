@@ -65,12 +65,18 @@ public struct SlateTextInput: View {
 public struct SlateSearchField: View {
     @Binding private var text: String
     private let placeholder: String
+    private let showsShortcut: Bool
 
     @Environment(\.slateTheme) private var theme
     @FocusState private var isFocused: Bool
 
-    public init(_ placeholder: String = "Search", text: Binding<String>) {
+    public init(
+        _ placeholder: String = "Search",
+        text: Binding<String>,
+        showsShortcut: Bool = true
+    ) {
         self.placeholder = placeholder
+        self.showsShortcut = showsShortcut
         _text = text
     }
 
@@ -96,7 +102,7 @@ public struct SlateSearchField: View {
                 }
                 .buttonStyle(.plain)
                 .help("Clear search")
-            } else {
+            } else if showsShortcut {
                 Text("⌘K")
                     .font(SlateFont.micro)
                     .foregroundStyle(theme.palette.textDisabled)

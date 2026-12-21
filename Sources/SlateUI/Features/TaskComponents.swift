@@ -193,6 +193,7 @@ struct TaskRowView: View {
     var onDeleteRequest: ((TaskItem) -> Void)? = nil
     var isBulkSelecting: Bool = false
     var isBulkSelected: Bool = false
+    var isDraggable: Bool = false
     var onToggleBulkSelection: (() -> Void)? = nil
     var onDropBefore: ((UUID) -> Void)? = nil
 
@@ -352,7 +353,12 @@ struct TaskRowView: View {
                 navigation.openTask(task.id)
             }
         }
-        .modifier(TaskDragModifier(taskID: task.id, onDropBefore: onDropBefore, theme: theme))
+        .modifier(TaskDragModifier(
+            taskID: task.id,
+            onDropBefore: onDropBefore,
+            isDraggable: isDraggable,
+            theme: theme
+        ))
         .onHover { hovering in
             withAnimation(SlateMotion.hover) { isHovered = hovering }
         }
@@ -532,8 +538,12 @@ struct TaskInspectorView: View {
     @State private var newTagColorHex: String = SlatePresetColors.tagHexes[0]
     @State private var showTagCreator = false
     @State private var showDeleteConfirm = false
+    @State private var showDueCalendarPopover = false
     @State private var dueDateDraft: Date = .now
     @State private var reminderDateDraft: Date = .now.addingTimeInterval(3600)
+    @State private var autosaveTask: Task<Void, Never>?
+    @State private var isSyncingDrafts = false
+    @FocusState private var isTitleFocused: Bool
 
     private var task: TaskItem? { workspace.findTask(id: taskID) }
 
@@ -554,17 +564,41 @@ struct TaskInspectorView: View {
         }
         .background(theme.palette.sidebar)
         .onAppear { syncDrafts() }
-        .onChange(of: taskID) { _, _ in syncDrafts() }
+        .onDisappear { flushPendingSave(for: taskID) }
+        .onChange(of: taskID) { oldID, _ in
+            flushPendingSave(for: oldID)
+            syncDrafts()
+        }
     }
 
     private func syncDrafts() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
         guard let task else { return }
+        isSyncingDrafts = true
         titleDraft = task.title
         detailsDraft = task.details
         dueDateDraft = task.dueAt ?? TaskDateHelper.todayDue(from: workspace.currentDate)
         reminderDateDraft = workspace.reminders[task.id]?.remindAt ?? workspace.currentDate.addingTimeInterval(3600)
         newSubtaskTitle = ""
         showTagCreator = false
+        isSyncingDrafts = false
+    }
+
+    private func scheduleAutosave(for id: UUID) {
+        guard !isSyncingDrafts else { return }
+        autosaveTask?.cancel()
+        autosaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            commitTitleAndDetails(forID: id)
+        }
+    }
+
+    private func flushPendingSave(for id: UUID) {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        commitTitleAndDetails(forID: id)
     }
 
     @ViewBuilder
@@ -594,6 +628,8 @@ struct TaskInspectorView: View {
             titleVisibility: .visible
         ) {
             Button("Delete Task", role: .destructive) {
+                autosaveTask?.cancel()
+                autosaveTask = nil
                 navigation.closeTaskInspector()
                 workspace.deleteTask(task)
             }
@@ -630,7 +666,7 @@ struct TaskInspectorView: View {
             Spacer()
 
             SlateIconButton(systemImage: "xmark", help: "Close Inspector", size: 24) {
-                commitTitleAndDetails(for: task)
+                flushPendingSave(for: task.id)
                 navigation.closeTaskInspector()
             }
         }
@@ -646,14 +682,20 @@ struct TaskInspectorView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(theme.palette.textPrimary)
-                .onSubmit { commitTitleAndDetails(for: task) }
-                .onChange(of: titleDraft) { _, newValue in
-                    let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty && trimmed != task.title {
-                        var updated = task
-                        updated.title = trimmed
-                        workspace.updateTask(updated)
+                .focused($isTitleFocused)
+                .onAppear {
+                    guard navigation.taskTitleSelectionID == task.id else { return }
+                    isTitleFocused = true
+                    DispatchQueue.main.async {
+                        if let text = NSApp.keyWindow?.firstResponder as? NSText {
+                            text.selectAll(nil)
+                        }
+                        navigation.clearTaskTitleSelection()
                     }
+                }
+                .onSubmit { flushPendingSave(for: task.id) }
+                .onChange(of: titleDraft) { _, _ in
+                    scheduleAutosave(for: task.id)
                 }
 
             ZStack(alignment: .topLeading) {
@@ -670,12 +712,8 @@ struct TaskInspectorView: View {
                     .scrollContentBackground(.hidden)
                     .padding(4)
                     .frame(minHeight: 72, maxHeight: 140)
-                    .onChange(of: detailsDraft) { _, newValue in
-                        if newValue != task.details {
-                            var updated = task
-                            updated.details = newValue
-                            workspace.updateTask(updated)
-                        }
+                    .onChange(of: detailsDraft) { _, _ in
+                        scheduleAutosave(for: task.id)
                     }
             }
             .background(
@@ -808,6 +846,35 @@ struct TaskInspectorView: View {
                         quickDateChip("Today", target: TaskDateHelper.todayDue(from: workspace.currentDate), task: task)
                         quickDateChip("Tomorrow", target: TaskDateHelper.tomorrowDue(from: workspace.currentDate), task: task)
                         quickDateChip("Next Week", target: TaskDateHelper.nextWeekDue(from: workspace.currentDate), task: task)
+
+                        Button {
+                            showDueCalendarPopover.toggle()
+                        } label: {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(task.dueAt != nil ? theme.accent : theme.palette.textSecondary)
+                                .frame(width: 24, height: 22)
+                                .background(
+                                    RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
+                                        .fill(task.dueAt != nil ? theme.accentSoft : theme.palette.raised)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Pick date from calendar")
+                        .popover(isPresented: $showDueCalendarPopover, arrowEdge: .leading) {
+                            TaskDueCalendarPopover(
+                                selectedDate: Binding(
+                                    get: { task.dueAt },
+                                    set: { newDate in
+                                        var updated = task
+                                        updated.dueAt = newDate
+                                        if let newDate { dueDateDraft = newDate }
+                                        workspace.updateTask(updated)
+                                    }
+                                ),
+                                referenceDate: workspace.currentDate
+                            )
+                        }
                     }
 
                     if task.dueAt != nil {
@@ -1116,7 +1183,7 @@ struct TaskInspectorView: View {
                         Button("New Linked Note") {
                             if let note = workspace.createNote(
                                 title: task.displayTitle,
-                                bodyMarkdown: "# \(task.displayTitle)\n\n",
+                                bodyMarkdown: task.displayTitle,
                                 projectID: task.projectID
                             ) {
                                 workspace.linkNote(note.id, toTask: task.id)
@@ -1213,6 +1280,8 @@ struct TaskInspectorView: View {
                 if confirmDeletions {
                     showDeleteConfirm = true
                 } else {
+                    autosaveTask?.cancel()
+                    autosaveTask = nil
                     navigation.closeTaskInspector()
                     workspace.deleteTask(task)
                 }
@@ -1222,15 +1291,88 @@ struct TaskInspectorView: View {
         .padding(.vertical, SlateSpacing.md)
     }
 
-    private func commitTitleAndDetails(for task: TaskItem) {
+    private func commitTitleAndDetails(forID id: UUID) {
+        guard var current = workspace.findTask(id: id) else { return }
         let trimmed = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if trimmed != task.title || detailsDraft != task.details {
-            var updated = task
-            updated.title = trimmed
-            updated.details = detailsDraft
-            workspace.updateTask(updated)
+        if trimmed != current.title || detailsDraft != current.details {
+            current.title = trimmed
+            current.details = detailsDraft
+            workspace.updateTask(current)
         }
+    }
+}
+
+// MARK: - Calendar Date Picker Popover
+
+struct TaskDueCalendarPopover: View {
+    @Binding var selectedDate: Date?
+    let referenceDate: Date
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.slateTheme) private var theme
+
+    private var calendarBinding: Binding<Date> {
+        Binding(
+            get: { selectedDate ?? TaskDateHelper.todayDue(from: referenceDate) },
+            set: { picked in
+                let calendar = Calendar.current
+                let timeSource = selectedDate ?? TaskDateHelper.todayDue(from: referenceDate, calendar: calendar)
+                let hour = calendar.component(.hour, from: timeSource)
+                let minute = calendar.component(.minute, from: timeSource)
+                selectedDate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: picked) ?? picked
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SlateSpacing.md) {
+            HStack(spacing: SlateSpacing.xs) {
+                presetButton("Today", date: TaskDateHelper.todayDue(from: referenceDate))
+                presetButton("Tomorrow", date: TaskDateHelper.tomorrowDue(from: referenceDate))
+                presetButton("Next Week", date: TaskDateHelper.nextWeekDue(from: referenceDate))
+                Spacer(minLength: 0)
+                if selectedDate != nil {
+                    Button("Clear") {
+                        selectedDate = nil
+                        dismiss()
+                    }
+                    .buttonStyle(.plain)
+                    .font(SlateFont.captionMedium)
+                    .foregroundStyle(theme.palette.textTertiary)
+                }
+            }
+
+            DatePicker(
+                "Due Date",
+                selection: calendarBinding,
+                displayedComponents: [.date]
+            )
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+        }
+        .padding(SlateSpacing.lg)
+        .frame(width: 280)
+        .background(theme.palette.surface)
+    }
+
+    private func presetButton(_ title: String, date: Date) -> some View {
+        let isMatch = selectedDate.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
+        return Button {
+            selectedDate = date
+            dismiss()
+        } label: {
+            Text(title)
+                .font(SlateFont.captionMedium)
+                .foregroundStyle(isMatch ? theme.accent : theme.palette.textSecondary)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
+                        .fill(isMatch ? theme.accentSoft : theme.palette.raised)
+                )
+        }
+        .buttonStyle(.plain)
     }
 }
 

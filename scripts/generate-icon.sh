@@ -9,6 +9,7 @@ ICONSET="$TMP_DIR/AppIcon.iconset"
 mkdir -p "$ICONSET"
 
 swift "$ROOT_DIR/scripts/generate-icon.swift" "$TMP_DIR/icon_1024x1024.png"
+cp "$TMP_DIR/icon_1024x1024.png" "$ROOT_DIR/Resources/AppIcon.png"
 
 sips -z 16 16 "$TMP_DIR/icon_1024x1024.png" --out "$ICONSET/icon_16x16.png" >/dev/null
 sips -z 32 32 "$TMP_DIR/icon_1024x1024.png" --out "$ICONSET/icon_16x16@2x.png" >/dev/null

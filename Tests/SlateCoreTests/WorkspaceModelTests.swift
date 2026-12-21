@@ -60,6 +60,26 @@ struct WorkspaceModelTests {
         #expect(info.databaseBytes > 0)
     }
 
+    @Test("Text note export writes plain text files")
+    func textNoteExport() throws {
+        let directory = try TestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let dependencies = try AppDependencies.ephemeral()
+        let workspace = WorkspaceModel(dependencies: dependencies)
+        workspace.load()
+
+        _ = workspace.createNote(title: "Release", bodyMarkdown: "Plain text body")
+        let exportDirectory = directory.appendingPathComponent("notes")
+        let count = try workspace.exportTextNotes(to: exportDirectory)
+
+        #expect(count == 1)
+        let exported = try String(
+            contentsOf: exportDirectory.appendingPathComponent("Release.txt"),
+            encoding: .utf8
+        )
+        #expect(exported == "Plain text body")
+    }
+
     @Test("Task creation, subtasks, tags and recurrence completion work end-to-end")
     func taskLifecycleAndRecurrence() throws {
         let dependencies = try AppDependencies.ephemeral()
@@ -323,5 +343,42 @@ struct WorkspaceModelTests {
         #expect(workspace.tasks.count == 2)
         #expect(workspace.savedFilters.count == 1)
         _ = current
+    }
+
+    @Test("Updating task or note content updates local state and persists cleanly")
+    func localContentUpdates() throws {
+        let dependencies = try AppDependencies.ephemeral()
+        var current = TestSupport.date(2026, 5, 12, 10)
+        let workspace = WorkspaceModel(
+            dependencies: dependencies,
+            calendar: TestSupport.calendar(),
+            now: { current }
+        )
+        workspace.load()
+
+        var task = try #require(workspace.createTask(title: "Initial task", details: "Old details", isInbox: true))
+        let note1 = try #require(workspace.createNote(title: "First", bodyMarkdown: "Body 1"))
+        current = TestSupport.date(2026, 5, 12, 10, 5)
+        let note2 = try #require(workspace.createNote(title: "Second", bodyMarkdown: "Body 2"))
+        #expect(workspace.notes.first?.id == note2.id)
+
+        // Update task title & details locally
+        current = TestSupport.date(2026, 5, 12, 10, 10)
+        task.title = "Updated task"
+        task.details = "New details"
+        workspace.updateTask(task)
+        #expect(workspace.findTask(id: task.id)?.title == "Updated task")
+        #expect(workspace.findTask(id: task.id)?.details == "New details")
+        #expect(workspace.counts.inbox == 1)
+        #expect(try dependencies.tasks.fetch(id: task.id)?.details == "New details")
+
+        // Update note1 content locally — moves to top (most recently updated) and persists
+        current = TestSupport.date(2026, 5, 12, 10, 15)
+        var editedNote1 = note1
+        editedNote1.bodyMarkdown = "Updated body 1"
+        workspace.updateNote(editedNote1)
+        #expect(workspace.notes.first?.id == note1.id)
+        #expect(workspace.findNote(id: note1.id)?.bodyMarkdown == "Updated body 1")
+        #expect(try dependencies.notes.fetch(id: note1.id)?.bodyMarkdown == "Updated body 1")
     }
 }

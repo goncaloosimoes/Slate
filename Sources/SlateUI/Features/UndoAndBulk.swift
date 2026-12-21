@@ -323,6 +323,7 @@ struct TaskDropTail: View {
 struct TaskDragModifier: ViewModifier {
     let taskID: UUID
     let onDropBefore: ((UUID) -> Void)?
+    let isDraggable: Bool
     let theme: SlateTheme
     @State private var isTargeted = false
 
@@ -357,6 +358,19 @@ struct TaskDragModifier: ViewModifier {
                             .frame(height: 2)
                             .padding(.horizontal, 4)
                     }
+                }
+        } else if isDraggable {
+            content
+                .draggable(taskID.uuidString) {
+                    Text("Move task")
+                        .font(SlateFont.smallMedium)
+                        .foregroundStyle(theme.palette.textPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: SlateRadius.sm)
+                                .fill(theme.palette.raised)
+                        )
                 }
         } else {
             content

@@ -10,6 +10,15 @@ public enum PreferenceKeys {
     public static let restoreLastView = "startup.restoreLastView"
     public static let confirmDeletions = "behavior.confirmDeletions"
     public static let sidebarCollapsed = "ui.sidebarCollapsed"
+    public static let sidebarWidth = "ui.sidebarWidth"
+    public static let taskInspectorWidth = "ui.taskInspectorWidth"
+    public static let calendarAgendaWidth = "ui.calendarAgendaWidth"
+    public static let notesFolderWidth = "ui.notesFolderWidth"
+    public static let notesListWidth = "ui.notesListWidth"
+    public static let noteFontFamily = "notes.fontFamily"
+    public static let noteFontSize = "notes.fontSize"
+    public static let noteLineSpacing = "notes.lineSpacing"
+    public static let settingsSidebarWidth = "ui.settingsSidebarWidth"
     public static let sidebarSelection = "ui.sidebarSelection"
     public static let projectsExpanded = "ui.projectsExpanded"
 }
@@ -18,6 +27,7 @@ public enum StartupView: String, CaseIterable, Identifiable, Sendable {
     case inbox
     case today
     case allTasks
+    case calendar
     case notes
 
     public var id: String { rawValue }
@@ -27,6 +37,7 @@ public enum StartupView: String, CaseIterable, Identifiable, Sendable {
         case .inbox: "Inbox"
         case .today: "Today"
         case .allTasks: "All Tasks"
+        case .calendar: "Calendar"
         case .notes: "Notes"
         }
     }
@@ -36,6 +47,7 @@ public enum StartupView: String, CaseIterable, Identifiable, Sendable {
         case .inbox: .inbox
         case .today: .today
         case .allTasks: .allTasks
+        case .calendar: .calendar
         case .notes: .notes
         }
     }
@@ -47,6 +59,7 @@ public enum SidebarSelection: Hashable, Sendable {
     case upcoming
     case projects
     case allTasks
+    case calendar
     case statistics
     case notes
     case project(UUID)
@@ -58,6 +71,7 @@ public enum SidebarSelection: Hashable, Sendable {
         case .upcoming: "upcoming"
         case .projects: "projects"
         case .allTasks: "allTasks"
+        case .calendar: "calendar"
         case .statistics: "statistics"
         case .notes: "notes"
         case let .project(id): "project:\(id.uuidString)"
@@ -80,6 +94,7 @@ public enum SidebarSelection: Hashable, Sendable {
         case "upcoming": self = .upcoming
         case "projects": self = .projects
         case "allTasks": self = .allTasks
+        case "calendar": self = .calendar
         case "kanban": self = .allTasks
         case "statistics": self = .statistics
         case "notes": self = .notes
@@ -164,9 +179,11 @@ public final class NavigationModel {
 
     // Transient workspace coordination state
     public var selectedTaskID: UUID?
+    public private(set) var taskTitleSelectionID: UUID?
     public var selectedNoteID: UUID?
     public var presentedSheet: WorkspaceSheet?
     public var quickCaptureMode: QuickCaptureMode = .task
+    public var quickCaptureDueDate: Date?
     public var editingProject: Project?
     public var commandPaletteMode: CommandPaletteMode = .commands
 
@@ -202,15 +219,21 @@ public final class NavigationModel {
         }
     }
 
-    public func openTask(_ id: UUID) {
+    public func openTask(_ id: UUID, selectTitle: Bool = false) {
         withAnimation(SlateMotion.content) {
             selectedTaskID = id
+            taskTitleSelectionID = selectTitle ? id : nil
         }
+    }
+
+    public func clearTaskTitleSelection() {
+        taskTitleSelectionID = nil
     }
 
     public func closeTaskInspector() {
         withAnimation(SlateMotion.content) {
             selectedTaskID = nil
+            taskTitleSelectionID = nil
         }
     }
 
@@ -222,8 +245,9 @@ public final class NavigationModel {
         }
     }
 
-    public func presentQuickCapture(mode: QuickCaptureMode = .task) {
+    public func presentQuickCapture(mode: QuickCaptureMode = .task, dueDate: Date? = nil) {
         quickCaptureMode = mode
+        quickCaptureDueDate = dueDate
         presentedSheet = .quickCapture
     }
 
@@ -300,6 +324,8 @@ public final class NavigationModel {
             candidate = workspace.upcomingTasks.first
         case .allTasks:
             candidate = workspace.tasks.first(where: { !$0.isCompleted })
+        case .calendar:
+            candidate = workspace.tasks.first(where: { $0.dueAt != nil && !$0.isCompleted })
         case let .project(id):
             candidate = workspace.tasks(inProject: id).first(where: { !$0.isCompleted })
         case .projects, .statistics, .notes:

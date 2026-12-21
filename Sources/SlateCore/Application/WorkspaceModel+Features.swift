@@ -737,7 +737,7 @@ extension WorkspaceModel {
         }
     }
 
-    // MARK: - Backup, Restore & Markdown Export
+    // MARK: - Backup, Restore & Text Export
 
     public func exportBackupData() throws -> Data {
         let backupAttachments = attachments.map { attachment in
@@ -849,7 +849,7 @@ extension WorkspaceModel {
     }
 
     @discardableResult
-    public func exportMarkdownNotes(to directoryURL: URL) throws -> Int {
+    public func exportTextNotes(to directoryURL: URL) throws -> Int {
         let fm = FileManager.default
         try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         var exportedCount = 0
@@ -861,15 +861,15 @@ extension WorkspaceModel {
                 .replacingOccurrences(of: ":", with: "-")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let fileName = (base.isEmpty ? "Untitled Note" : base)
-            var candidate = "\(fileName).md"
+            var candidate = "\(fileName).txt"
             var counter = 2
             while usedNames.contains(candidate.lowercased()) {
-                candidate = "\(fileName) (\(counter)).md"
+                candidate = "\(fileName) (\(counter)).txt"
                 counter += 1
             }
             usedNames.insert(candidate.lowercased())
 
-            let content = "# \(note.displayTitle)\n\n\(note.bodyMarkdown)"
+            let content = note.bodyMarkdown
             let fileURL = directoryURL.appendingPathComponent(candidate)
             try Data(content.utf8).write(to: fileURL, options: .atomic)
             exportedCount += 1

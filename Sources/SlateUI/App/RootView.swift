@@ -95,6 +95,8 @@ private struct AppShell: View {
     @Environment(\.slateTheme) private var theme
     @Environment(NavigationModel.self) private var navigation
     @Environment(WorkspaceModel.self) private var workspace
+    @AppStorage(PreferenceKeys.sidebarWidth) private var sidebarWidth: Double = Double(SlateLayout.sidebarWidth)
+    @AppStorage(PreferenceKeys.taskInspectorWidth) private var taskInspectorWidth: Double = Double(SlateLayout.taskInspectorWidth)
 
     var body: some View {
         @Bindable var nav = navigation
@@ -136,24 +138,34 @@ private struct AppShell: View {
             HStack(spacing: 0) {
                 if !navigation.isSidebarCollapsed {
                     SidebarView()
-                        .frame(width: SlateLayout.sidebarWidth)
+                        .frame(width: CGFloat(sidebarWidth))
                         .transition(.move(edge: .leading).combined(with: .opacity))
 
-                    Rectangle()
-                        .fill(theme.palette.border)
-                        .frame(width: 1)
+                    SlatePanelResizer(
+                        width: Binding(
+                            get: { CGFloat(sidebarWidth) },
+                            set: { sidebarWidth = Double($0) }
+                        ),
+                        range: SlateLayout.sidebarMinWidth...SlateLayout.sidebarMaxWidth,
+                        direction: .trailing
+                    )
                 }
 
                 ContentRouter()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if let taskID = navigation.selectedTaskID {
-                    Rectangle()
-                        .fill(theme.palette.border)
-                        .frame(width: 1)
+                    SlatePanelResizer(
+                        width: Binding(
+                            get: { CGFloat(taskInspectorWidth) },
+                            set: { taskInspectorWidth = Double($0) }
+                        ),
+                        range: SlateLayout.taskInspectorMinWidth...SlateLayout.taskInspectorMaxWidth,
+                        direction: .leading
+                    )
 
                     TaskInspectorView(taskID: taskID)
-                        .frame(width: 340)
+                        .frame(width: CGFloat(taskInspectorWidth))
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }

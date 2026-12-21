@@ -116,7 +116,6 @@ struct SlateCommands: Commands {
             Button("New Project") {
                 navigation.presentNewProject()
             }
-            .slateShortcut(.newProject)
 
             Divider()
 
@@ -152,7 +151,6 @@ struct SlateCommands: Commands {
             Button("Keyboard Shortcuts…") {
                 navigation.presentShortcuts()
             }
-            .slateShortcut(.shortcutsHelp)
 
             Divider()
 
@@ -167,14 +165,12 @@ struct SlateCommands: Commands {
                 }
             }
             .disabled(workspace == nil)
-            .slateShortcut(.toggleInspector)
         }
 
         CommandMenu("Go") {
             Button("Go to Anything…") {
                 navigation.presentCommandPalette(.goTo)
             }
-            .slateShortcut(.quickOpen)
 
             Divider()
 
@@ -182,14 +178,11 @@ struct SlateCommands: Commands {
                 .slateShortcut(.inbox)
             Button(SlateShortcut.today.shortTitle) { navigation.select(.today) }
                 .slateShortcut(.today)
-            Button(SlateShortcut.upcoming.shortTitle) { navigation.select(.upcoming) }
-                .slateShortcut(.upcoming)
-            Button(SlateShortcut.projects.shortTitle) { navigation.select(.projects) }
-                .slateShortcut(.projects)
-            Button(SlateShortcut.allTasks.shortTitle) { navigation.select(.allTasks) }
-                .slateShortcut(.allTasks)
-            Button(SlateShortcut.statistics.shortTitle) { navigation.select(.statistics) }
-                .slateShortcut(.statistics)
+            Button("Upcoming") { navigation.select(.upcoming) }
+            Button("Projects") { navigation.select(.projects) }
+            Button("All Tasks") { navigation.select(.allTasks) }
+            Button("Calendar") { navigation.select(.calendar) }
+            Button("Statistics") { navigation.select(.statistics) }
             Button(SlateShortcut.notes.shortTitle) { navigation.select(.notes) }
                 .slateShortcut(.notes)
         }

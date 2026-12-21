@@ -132,7 +132,7 @@ public struct Note: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Notes may legitimately be untitled while being written. The first
-    /// non-empty Markdown line is used as a fallback in lists.
+    /// non-empty line is used as a fallback in lists.
     public var displayTitle: String {
         let trimmed = DomainRules.normalizedTitle(title)
         if !trimmed.isEmpty { return trimmed }
@@ -140,22 +140,13 @@ public struct Note: Identifiable, Hashable, Codable, Sendable {
         let firstLine = bodyMarkdown
             .split(whereSeparator: \.isNewline)
             .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? ""
-        let cleaned = firstLine
-            .trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: "^#{1,6}\\s*", with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
+        let cleaned = firstLine.trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? "Untitled Note" : cleaned
     }
 
     public var excerpt: String {
-        let stripped = bodyMarkdown
-            .replacingOccurrences(of: "```", with: "")
-            .replacingOccurrences(of: "#", with: "")
-            .replacingOccurrences(of: "*", with: "")
-            .replacingOccurrences(of: "- [ ] ", with: "")
-            .replacingOccurrences(of: "- [x] ", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(stripped.prefix(180))
+        let trimmed = bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(trimmed.prefix(180))
     }
 
     public var wordCount: Int {

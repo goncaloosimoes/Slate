@@ -6,6 +6,7 @@ public struct EmptyStateView: View {
     public var message: String
     public var actionTitle: String?
     public var action: (() -> Void)?
+    public var usesSlateGlyph: Bool
 
     @Environment(\.slateTheme) private var theme
 
@@ -14,13 +15,15 @@ public struct EmptyStateView: View {
         title: String,
         message: String,
         actionTitle: String? = nil,
-        action: (() -> Void)? = nil
+        action: (() -> Void)? = nil,
+        usesSlateGlyph: Bool = false
     ) {
         self.systemImage = systemImage
         self.title = title
         self.message = message
         self.actionTitle = actionTitle
         self.action = action
+        self.usesSlateGlyph = usesSlateGlyph
     }
 
     public var body: some View {
@@ -30,9 +33,13 @@ public struct EmptyStateView: View {
                     .fill(theme.palette.surface)
                 RoundedRectangle(cornerRadius: SlateRadius.lg, style: .continuous)
                     .strokeBorder(theme.palette.border, lineWidth: 1)
-                Image(systemName: systemImage)
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(theme.accent)
+                if usesSlateGlyph {
+                    SlateGlyph(size: 32)
+                } else {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                }
             }
             .frame(width: 54, height: 54)
 

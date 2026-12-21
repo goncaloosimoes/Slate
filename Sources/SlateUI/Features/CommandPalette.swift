@@ -141,8 +141,7 @@ enum PaletteCatalog {
             "Go to Anything",
             subtitle: "Jump to a view, project, task or note",
             section: "Navigate",
-            icon: SlateShortcut.quickOpen.systemImage,
-            shortcut: .quickOpen,
+            icon: "arrow.right.circle",
             keywords: ["open", "file", "quick", "jump", "find"],
             action: { navigation.presentCommandPalette(.goTo) }
         )
@@ -161,7 +160,7 @@ enum PaletteCatalog {
         add(
             "command.newNote",
             "New Note",
-            subtitle: "Start a Markdown note",
+            subtitle: "Start a plain text note",
             section: "Create",
             icon: SlateShortcut.newNote.systemImage,
             shortcut: .newNote,
@@ -174,8 +173,7 @@ enum PaletteCatalog {
             "New Project",
             subtitle: "Group related tasks and notes",
             section: "Create",
-            icon: SlateShortcut.newProject.systemImage,
-            shortcut: .newProject,
+            icon: "square.stack.3d.up",
             keywords: ["add", "workspace"],
             action: { navigation.presentNewProject() }
         )
@@ -191,7 +189,7 @@ enum PaletteCatalog {
             action: { navigation.presentSearch() }
         )
 
-        for shortcut in [SlateShortcut.inbox, .today, .upcoming, .projects, .allTasks, .statistics, .notes] {
+        for shortcut in [SlateShortcut.inbox, .today, .notes] {
             add(
                 "command.\(shortcut.rawValue)",
                 shortcut.shortTitle,
@@ -220,8 +218,7 @@ enum PaletteCatalog {
             "Toggle Task Inspector",
             subtitle: navigation.selectedTaskID == nil ? "Open the inspector for the current task" : "Close the task inspector",
             section: "Workspace",
-            icon: SlateShortcut.toggleInspector.systemImage,
-            shortcut: .toggleInspector,
+            icon: "sidebar.right",
             keywords: ["panel", "details", "close"],
             action: { navigation.toggleTaskInspector(workspace: workspace) }
         )
@@ -323,8 +320,7 @@ enum PaletteCatalog {
             "Keyboard Shortcuts",
             subtitle: "See every shortcut in one place",
             section: "Help",
-            icon: SlateShortcut.shortcutsHelp.systemImage,
-            shortcut: .shortcutsHelp,
+            icon: "keyboard",
             keywords: ["keys", "bindings", "help", "cheat"],
             action: { navigation.presentShortcuts() }
         )
@@ -355,17 +351,30 @@ enum PaletteCatalog {
             items.append(item)
         }
 
-        for shortcut in [SlateShortcut.inbox, .today, .upcoming, .projects, .allTasks, .statistics, .notes] {
+        // Views follow the sidebar order so both surfaces list destinations the
+        // same way. Each entry is added exactly once and carries a stable id.
+        let views: [(selection: SidebarSelection, title: String, subtitle: String, icon: String, shortcut: SlateShortcut?)] = [
+            (.inbox, "Inbox", "Capture tasks, notes and files", "tray", .inbox),
+            (.today, "Today", "Due today and anything overdue", "sun.max", .today),
+            (.upcoming, "Upcoming", "Future due dates in order", "calendar", nil),
+            (.projects, "Projects", "Focused spaces for related work", "square.stack.3d.up", nil),
+            (.allTasks, "All Tasks", "Every task in one list", "checklist", nil),
+            (.calendar, "Calendar", "Plan and edit tasks by date", "calendar", nil),
+            (.statistics, "Statistics", "Completed tasks, streak and breakdown", "chart.bar.xaxis", nil),
+            (.notes, "Notes", "Plain text notes, kept close to your work", "note.text", .notes)
+        ]
+
+        for view in views {
             add(PaletteItem(
-                id: "view.\(shortcut.rawValue)",
-                title: shortcut.shortTitle,
-                subtitle: nil,
+                id: "view.\(view.selection.storageValue)",
+                title: view.title,
+                subtitle: view.subtitle,
                 section: "Views",
-                systemImage: shortcut.systemImage,
+                systemImage: view.icon,
                 tint: nil,
-                shortcut: shortcut.display,
-                keywords: ["go", "section", shortcut.title],
-                perform: { navigation.select(shortcut: shortcut) }
+                shortcut: view.shortcut?.display,
+                keywords: ["go", "view", view.title],
+                perform: { navigation.select(view.selection) }
             ))
         }
 

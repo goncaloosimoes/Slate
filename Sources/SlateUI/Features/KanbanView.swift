@@ -73,23 +73,12 @@ private struct KanbanColumn: View {
             ScrollView(.vertical) {
                 LazyVStack(spacing: SlateSpacing.sm) {
                     if tasks.isEmpty {
-                        VStack(spacing: SlateSpacing.sm) {
-                            Image(systemName: "tray")
-                                .font(.system(size: 16))
-                                .foregroundStyle(theme.palette.textDisabled)
-                            Text("No tasks")
+                        VStack(spacing: SlateSpacing.xs) {
+                            Text("Drop tasks here")
                                 .font(SlateFont.caption)
-                                .foregroundStyle(theme.palette.textTertiary)
+                                .foregroundStyle(theme.palette.textDisabled)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 92)
-                        .background(
-                            RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous)
-                                .fill(theme.palette.surface.opacity(0.55))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous)
-                                .strokeBorder(theme.palette.border, lineWidth: 1)
-                        )
+                        .frame(maxWidth: .infinity, minHeight: 88)
                     } else {
                         ForEach(tasks) { task in
                             KanbanTaskCard(
@@ -153,9 +142,25 @@ private struct KanbanTaskCard: View {
         workspace.tags(for: task)
     }
 
+    private var isSelected: Bool {
+        navigation.selectedTaskID == task.id
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: SlateSpacing.md) {
             HStack(alignment: .top, spacing: SlateSpacing.sm) {
+                Button {
+                    withAnimation(SlateMotion.selection) {
+                        workspace.toggleTaskCompletion(task)
+                    }
+                } label: {
+                    StatusIndicator(status: task.status)
+                        .frame(width: 16, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(task.isCompleted ? "Mark incomplete" : "Complete task")
+
                 Text(task.displayTitle)
                     .font(SlateFont.bodyMedium)
                     .foregroundStyle(task.isCompleted ? theme.palette.textTertiary : theme.palette.textPrimary)
@@ -164,24 +169,27 @@ private struct KanbanTaskCard: View {
 
                 Spacer(minLength: 0)
 
-                Menu {
-                    ForEach(TaskStatus.allCases, id: \.self) { status in
-                        Button(status.displayName) {
-                            workspace.setTaskStatus(task, status: status)
+                if isHovered {
+                    Menu {
+                        ForEach(TaskStatus.allCases, id: \.self) { status in
+                            Button(status.displayName) {
+                                workspace.setTaskStatus(task, status: status)
+                            }
                         }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(theme.palette.textTertiary)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
+                                    .fill(theme.palette.raised)
+                            )
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(theme.palette.textTertiary)
-                        .frame(width: 24, height: 24)
-                        .background(
-                            RoundedRectangle(cornerRadius: SlateRadius.xs, style: .continuous)
-                                .fill(theme.palette.raised)
-                        )
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .transition(.opacity)
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
             }
 
             if !task.details.isEmpty {
@@ -196,11 +204,14 @@ private struct KanbanTaskCard: View {
         .padding(SlateSpacing.md)
         .background(
             RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous)
-                .fill(isHovered ? theme.palette.hover : theme.palette.surface)
+                .fill(isSelected ? theme.accentSoft : (isHovered ? theme.palette.raised : theme.palette.surface))
         )
         .overlay(
             RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous)
-                .strokeBorder(isDropTargeted ? theme.selectionBorder : theme.palette.border, lineWidth: 1)
+                .strokeBorder(
+                    (isDropTargeted || isSelected) ? theme.selectionBorder : theme.palette.border,
+                    lineWidth: 1
+                )
         )
         .contentShape(RoundedRectangle(cornerRadius: SlateRadius.md, style: .continuous))
         .onTapGesture {

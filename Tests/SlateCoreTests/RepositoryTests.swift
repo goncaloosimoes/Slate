@@ -241,7 +241,7 @@ struct RelationshipRepositoryTests {
 
         let note = Note(
             title: "Architecture notes",
-            bodyMarkdown: "# Design\n\nSome **markdown**.",
+            bodyMarkdown: "Design\n\nSome plain text.",
             folderID: folder.id,
             projectID: project.id,
             isFavorite: true,
