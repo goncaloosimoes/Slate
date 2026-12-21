@@ -6,8 +6,6 @@
 
 Native macOS workspace for tasks, notes and momentum — kept locally on your Mac.
 
-<img src="Artifacts/Snapshots/dark-populated-today-inspector.png" alt="Slate task workspace with an open task inspector" width="920">
-
 </div>
 
 Slate combines fast capture, project organization, plain-text notes with
